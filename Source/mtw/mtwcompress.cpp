@@ -89,6 +89,12 @@ int CMTW::add_threaded_job(const char *in, unsigned int size)
 CMTW::CMTW()
 {
   init = 0;
+  out_buf = NULL;
+}
+
+CMTW::~CMTW()
+{
+  if (out_buf) _FREE(out_buf), out_buf = NULL;
 }
 
 void CMTW::SetCompressor(int which_compressor)
@@ -117,6 +123,16 @@ int CMTW::Init(int level, unsigned int dict_size, unsigned int num_threads)
   in_finish = out_finish = false;
   finished = false;
   out_seeker = out_end = NULL;
+  if (!out_buf)
+  {
+		out_buf = (char *)_ALLOC(MTW_BLOCK_BUF_SIZE);
+		error |= !out_buf;
+	}
+	else
+	{
+		for (int i = 0; i < MTW_BLOCK_BUF_SIZE; ++i)
+			out_buf[i] = 0;
+	}
   error |= !InitJobContext();
 
   init = !error;

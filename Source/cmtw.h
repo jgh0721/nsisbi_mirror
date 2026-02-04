@@ -32,7 +32,7 @@ public:
   };
   
   CMTW();
-  virtual ~CMTW() {}
+  virtual ~CMTW();
 
   void SetCompressor(int which_compressor);
   int GetCompressor();
@@ -65,9 +65,9 @@ private:
   UINT64 in_seq_number, out_seq_number;
   bool finished, init;
 
-  char out_buf[MTW_BLOCK_BUF_SIZE];    /* compressed buffer for output */
-  char *out_seeker;                    /* keeps track of where the start of unflushed data is */
-  char *out_end;                       /* end pointer of buffer, so we know when we are finished */
+  char *out_buf;          /* compressed buffer for output */
+  char *out_seeker;       /* keeps track of where the start of unflushed data is */
+  char *out_end;          /* end pointer of buffer, so we know when we are finished */
 
   MT_THREAD_CTX *c_ctx;
   CINFO compressor_info;
