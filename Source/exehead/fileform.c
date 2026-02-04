@@ -72,19 +72,15 @@ HANDLE g_dbex_hFile=INVALID_HANDLE_VALUE;
 
 #if defined(NSIS_CONFIG_COMPRESSION_SUPPORT) && defined(NSIS_COMPRESS_WHOLE)
 HANDLE dbd_hFile=INVALID_HANDLE_VALUE;
-static int dbd_size, dbd_pos, dbd_srcpos, dbd_fulllen;
+static DWORD dbd_size, dbd_pos, dbd_srcpos, dbd_fulllen;
 #endif//NSIS_COMPRESS_WHOLE
 
-static int m_length;
-static int m_pos;
-#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-static INT64 m_ex_length;
-static INT64 m_ex_pos;
-#endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+static DWORD m_length;
+static DWORD m_pos;
 
 static int NSISCALL calc_percent()
 {
-  return MulDiv(min(m_pos,m_length),100,m_length);
+  return MulDiv(min(m_pos>>1,m_length>>1),100,m_length>>1); // chop lowest bit off becuase of unsigned to signed
 }
 
 #ifdef NSIS_CONFIG_VISIBLE_SUPPORT
@@ -165,7 +161,7 @@ static z_stream g_inflate_stream;
 
 const TCHAR * NSISCALL loadHeaders(int cl_flags)
 {
-  int left;
+  DWORD length_of_all_following_data, left;
 #ifdef NSIS_CONFIG_CRC_SUPPORT
   crc32_t crc = 0;
   int do_crc = 0;
@@ -176,9 +172,6 @@ const TCHAR * NSISCALL loadHeaders(int cl_flags)
   header *header;
 
   HANDLE db_hFile;
-#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-  HANDLE dbex_hFile;
-#endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 
 #ifdef C_ASSERT
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
@@ -210,11 +203,15 @@ const TCHAR * NSISCALL loadHeaders(int cl_flags)
   mystrcpy(state_exe_directory, state_exe_path);
   mystrcpy(state_exe_file, trimslashtoend(state_exe_directory));
 
-  left = m_length = GetFileSize(db_hFile,NULL);
+  {
+    LARGE_INTEGER size;
+    if (!GetFileSizeEx(db_hFile, &size)) return _LANG_INVALIDCRC;
+    left = m_length = (DWORD)(size.QuadPart & 0xffffffff);
+  }
   while (left > 0)
   {
     static char temp[32768];
-    DWORD l = min(left, (g_filehdrsize ? 32768 : 512));
+    DWORD l = min(left, (DWORD)(g_filehdrsize ? 32768 : 512));
     if (!ReadSelfFile(temp, l))
     {
 #if defined(NSIS_CONFIG_CRC_SUPPORT) && defined(NSIS_CONFIG_VISIBLE_SUPPORT)
@@ -244,7 +241,8 @@ const TCHAR * NSISCALL loadHeaders(int cl_flags)
         g_exec_flags.silent |= cl_flags & FH_FLAGS_SILENT;
 #endif
 
-        if (h.length_of_all_following_data > left)
+        length_of_all_following_data = (DWORD)h.length_of_all_following_data;
+        if (length_of_all_following_data > left)
           return _LANG_INVALIDCRC;
 
 #ifdef NSIS_CONFIG_CRC_SUPPORT
@@ -257,13 +255,13 @@ const TCHAR * NSISCALL loadHeaders(int cl_flags)
         do_crc++;
 
 #ifndef NSIS_CONFIG_CRC_ANAL
-        left = h.length_of_all_following_data - 4;
+        left = length_of_all_following_data - 4;
         // end crc checking at crc :) this means you can tack stuff on the end and it'll still work.
 #else //!NSIS_CONFIG_CRC_ANAL
         left -= 4;
 #endif//NSIS_CONFIG_CRC_ANAL
         // this is in case the end part is < 512 bytes.
-        if (l > (DWORD)left) l=(DWORD)left;
+        if (l > left) l = left;
 
 #else//!NSIS_CONFIG_CRC_SUPPORT
         // no crc support, no need to keep on reading
@@ -296,7 +294,6 @@ const TCHAR * NSISCALL loadHeaders(int cl_flags)
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   if (h.datablock_highpart & 0x80000000 && !(h.flags & FH_FLAGS_UNINSTALL))
   {
-    LARGE_INTEGER ex_filesize;
     TCHAR path_ext[MAX_PATH];
     // remove flag from length
     h.datablock_highpart &= 0x7fffffff;
@@ -306,14 +303,9 @@ const TCHAR * NSISCALL loadHeaders(int cl_flags)
     mystrcpy(path_ext, trimextension(path_ext));
 
     wsprintf(path_ext, _T("%s.nsisbin"), path_ext);
-    g_dbex_hFile = dbex_hFile = myOpenFile(path_ext, GENERIC_READ, OPEN_EXISTING);
-    if (dbex_hFile == INVALID_HANDLE_VALUE)
+    g_dbex_hFile = myOpenFile(path_ext, GENERIC_READ, OPEN_EXISTING);
+    if (g_dbex_hFile == INVALID_HANDLE_VALUE)
       return _LANG_INVALIDCRC;
-
-    ex_filesize.LowPart = h.datablock_lowpart;
-    ex_filesize.HighPart = h.datablock_highpart;
-    m_ex_length = ex_filesize.QuadPart;
-    m_ex_pos = 0;
   }
 #endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 
@@ -328,7 +320,7 @@ const TCHAR * NSISCALL loadHeaders(int cl_flags)
 #ifdef NSIS_CONFIG_CRC_SUPPORT
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   if (do_crc || g_has_external_file)
-#else
+#else //!NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   if (do_crc)
 #endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   {
@@ -353,9 +345,9 @@ const TCHAR * NSISCALL loadHeaders(int cl_flags)
   }
   dbd_srcpos = SetSelfFilePointer(g_filehdrsize + sizeof(firstheader));
 #ifdef NSIS_CONFIG_CRC_SUPPORT
-  dbd_fulllen = dbd_srcpos - sizeof(h) + h.length_of_all_following_data - ((h.flags & FH_FLAGS_NO_CRC) ? 0 : sizeof(crc32_t));
+  dbd_fulllen = dbd_srcpos - sizeof(h) + length_of_all_following_data - ((h.flags & FH_FLAGS_NO_CRC) ? 0 : sizeof(crc32_t));
 #else
-  dbd_fulllen = dbd_srcpos - sizeof(h) + h.length_of_all_following_data;
+  dbd_fulllen = dbd_srcpos - sizeof(h) + length_of_all_following_data;
 #endif//NSIS_CONFIG_CRC_SUPPORT
 #else
   SetSelfFilePointer(g_filehdrsize + sizeof(firstheader));
@@ -386,13 +378,11 @@ const TCHAR * NSISCALL loadHeaders(int cl_flags)
 #ifdef NSIS_COMPRESS_WHOLE
   header->blocks[NB_DATA].offset = dbd_pos;
 #else
-#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-  if (g_has_external_file)
-    header->blocks[NB_DATA].offset = 0; // doesn't matter for external files
-  else
-#endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   {
-    header->blocks[NB_DATA].offset = SetFilePointer(db_hFile,0,NULL,FILE_CURRENT);
+    LARGE_INTEGER pos;
+    pos.QuadPart = 0;
+    SetFilePointerEx(db_hFile,pos,&pos,FILE_CURRENT);
+    header->blocks[NB_DATA].offset = (UINT_PTR)pos.QuadPart;
   }
 #endif
 
@@ -435,7 +425,8 @@ INT64 myGetFilePointer(void)
   else
 #endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   {
-    ret_pos.QuadPart = SetFilePointer(g_db_hFile,liDistanceToMove.LowPart,NULL,FILE_CURRENT) - g_blocks[NB_DATA].offset;
+    SetFilePointerEx(g_db_hFile,liDistanceToMove,&ret_pos,FILE_CURRENT);
+    ret_pos.QuadPart -= g_blocks[NB_DATA].offset;
   }
   return ret_pos.QuadPart;
 }
@@ -452,12 +443,7 @@ void mySetFilePointer(INT64 offset)
     else
 #endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
     {
-      UINT_PTR datofs=g_blocks[NB_DATA].offset+(UINT_PTR)offset;
-#if (NSIS_MAX_EXESIZE+0) > 0x7fffffff
-#error "SetFilePointer is documented to only support signed 32-bit offsets in lDistanceToMove"
-#endif
-      const int pos=(int)datofs;
-      SetSelfFilePointer(pos);
+      SetSelfFilePointer((DWORD)(g_blocks[NB_DATA].offset+offset));
     }
   }
 }
@@ -467,7 +453,7 @@ crc32_t myCRCdata(const int len)
 {
   static char inbuf[IBUFSIZE];
   TCHAR progress[64];
-  int left = len & 0x7fffffff;
+  int left = len & 0x7fffffff, total_len = left, compressed = len & 0x80000000;
   DWORD ltc = GetTickCount(), tc;
   crc32_t crc = 0;
 
@@ -478,9 +464,9 @@ crc32_t myCRCdata(const int len)
     if (!myReadFileData((LPVOID)inbuf, l, 0)) return 0;
     crc = CRC32(crc, inbuf, l);
     tc=GetTickCount();
-    if (g_exec_flags.status_update & 1 && (tc - ltc > 200 || !(len & 0x80000000)) && len & 0x80000000)
+    if (g_exec_flags.status_update & 1 && (tc - ltc > 200 || !compressed) && compressed)
     {
-      wsprintf(progress, _T("... (CRC) %d%%"), MulDiv((len & 0x7fffffff) - left, 100, (len & 0x7fffffff)));
+      wsprintf(progress, _T("... (CRC) %d%%"), MulDiv(total_len - left, 100, total_len));
       update_status_text(0, progress);
       ltc=tc;
     }
@@ -511,12 +497,12 @@ int NSISCALL _dodecomp(INT64 offset, HANDLE hFileOut, unsigned char *outbuf, int
 #ifdef NSIS_CONFIG_CRC_SUPPORT
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   if (offset >= -1 && g_has_external_file)
-    {
-      INT64 pos = offset < 0 ? myGetFilePointer() : offset + sizeof(int);
-      crc32_t ret_crc = myCRCdata(input_len); //needs the compressed bit for notify text display
-      mySetFilePointer(pos);
-      if (ret_crc != ex_crc) return -3;
-    }
+  {
+    INT64 pos = offset < 0 ? myGetFilePointer() : offset + sizeof(int);
+    crc32_t ret_crc = myCRCdata(input_len); // needs the compressed bit for notify text display
+    mySetFilePointer(pos);
+    if (ret_crc != ex_crc) return -3;
+  }
 #endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 #endif //NSIS_CONFIG_CRC_SUPPORT
 
@@ -609,26 +595,30 @@ int NSISCALL _dodecomp(INT64 offset, HANDLE hFileOut, unsigned char *outbuf, int
 
 static char _inbuffer[IBUFSIZE];
 static char _outbuffer[OBUFSIZE];
-extern int m_length;
-extern int m_pos;
+extern DWORD m_length;
+extern DWORD m_pos;
 extern INT_PTR CALLBACK verProc(HWND, UINT, WPARAM, LPARAM);
 extern INT_PTR CALLBACK DialogProc(HWND, UINT, WPARAM, LPARAM);
 static int NSISCALL __ensuredata(int amount)
 {
-  int needed=amount-(dbd_size-dbd_pos);
+  int needed=(int)amount-(dbd_size-dbd_pos);
 #ifdef NSIS_CONFIG_VISIBLE_SUPPORT
   verify_time=GetTickCount()+500;
 #endif
   if (needed>0)
   {
     SetSelfFilePointer(dbd_srcpos);
-    SetFilePointer(dbd_hFile,dbd_size,NULL,FILE_BEGIN);
-    m_length=needed;
+    {
+      LARGE_INTEGER liDistanceToMove;
+      liDistanceToMove.QuadPart = dbd_size;
+      if (!SetFilePointerEx(dbd_hFile,liDistanceToMove,NULL,FILE_BEGIN)) return -1;
+    }
+    m_length=(DWORD)needed;
     m_pos=0;
     for (;;)
     {
       int err;
-      int l=min(IBUFSIZE,dbd_fulllen-dbd_srcpos);
+      DWORD l=min(IBUFSIZE,dbd_fulllen-dbd_srcpos);
       if (!ReadSelfFile((LPVOID)_inbuffer,l)) return -1;
       dbd_srcpos+=l;
       g_inflate_stream.next_in=(unsigned char*)_inbuffer;
@@ -642,7 +632,7 @@ static int NSISCALL __ensuredata(int amount)
           if (!g_exec_flags.silent)
 #endif
           {
-            m_pos=m_length-(amount-(dbd_size-dbd_pos));
+            m_pos=m_length-((int)amount-(dbd_size-dbd_pos));
 
             handle_ver_dlg(FALSE);
           }
@@ -667,9 +657,13 @@ static int NSISCALL __ensuredata(int amount)
         else break;
       }
       while (g_inflate_stream.avail_in);
-      if (amount-(dbd_size-dbd_pos) <= 0) break;
+      if ((int)amount-(dbd_size-dbd_pos) <= 0) break;
     }
-    SetFilePointer(dbd_hFile,dbd_pos,NULL,FILE_BEGIN);
+    {
+      LARGE_INTEGER liDistanceToMove;
+      liDistanceToMove.QuadPart = dbd_pos;
+      if (!SetFilePointerEx(dbd_hFile,liDistanceToMove,NULL,FILE_BEGIN)) return -1;
+    }
   }
 #ifdef NSIS_CONFIG_VISIBLE_SUPPORT
   handle_ver_dlg(TRUE);
@@ -685,12 +679,12 @@ int NSISCALL _dodecomp(INT64 offset, HANDLE hFileOut, unsigned char *outbuf, int
   int retval;
   if (offset>=0)
   {
-    UINT_PTR datofs=g_blocks[NB_DATA].offset+(UINT_PTR)offset;
-#if (NSIS_MAX_EXESIZE+0) > 0x7fffffff
-#error "SetFilePointer is documented to only support signed 32-bit offsets in lDistanceToMove"
-#endif
-    dbd_pos=(int)datofs;
-    SetFilePointer(dbd_hFile,dbd_pos,NULL,FILE_BEGIN);
+    dbd_pos=(DWORD)(g_blocks[NB_DATA].offset+offset);
+    {
+      LARGE_INTEGER liDistanceToMove;
+      liDistanceToMove.QuadPart = dbd_pos;
+      if (!SetFilePointerEx(dbd_hFile,liDistanceToMove,NULL,FILE_BEGIN)) return -1;
+    }
   }
   retval=__ensuredata(sizeof(int));
   if (retval<0) return retval;
@@ -728,9 +722,11 @@ BOOL NSISCALL ReadSelfFile(LPVOID lpBuffer, DWORD nNumberOfBytesToRead)
   return myReadFile(g_db_hFile,lpBuffer,nNumberOfBytesToRead);
 }
 
-DWORD NSISCALL SetSelfFilePointer(LONG lDistanceToMove)
+DWORD NSISCALL SetSelfFilePointer(DWORD lDistanceToMove)
 {
-  return SetFilePointer(g_db_hFile,lDistanceToMove,NULL,FILE_BEGIN);
+  LARGE_INTEGER liDistanceToMove;
+  liDistanceToMove.QuadPart = lDistanceToMove;
+  return !SetFilePointerEx(g_db_hFile,liDistanceToMove,&liDistanceToMove,FILE_BEGIN) ? INVALID_SET_FILE_POINTER : (DWORD)(liDistanceToMove.QuadPart & 0xffffffff);
 }
 
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
@@ -743,6 +739,6 @@ INT64 NSISCALL SetExternalFilePointer(INT64 lDistanceToMove)
 {
   LARGE_INTEGER liDistanceToMove;
   liDistanceToMove.QuadPart = lDistanceToMove;
-  return !SetFilePointerEx(g_dbex_hFile,liDistanceToMove,NULL,FILE_BEGIN) ? INVALID_SET_FILE_POINTER : liDistanceToMove.QuadPart;
+  return !SetFilePointerEx(g_dbex_hFile,liDistanceToMove,&liDistanceToMove,FILE_BEGIN) ? INVALID_SET_FILE_POINTER : liDistanceToMove.QuadPart;
 }
 #endif

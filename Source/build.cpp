@@ -998,6 +998,13 @@ IGrowBufPtr::size_type CEXEBuild::add_db_data(IMMap *mmap, crc32_t *ex_crc) // r
 
     st = datablock_optimize(st, length);
   }
+#ifdef NSIS_CONFIG_COMPRESSION_SUPPORT
+  if (build_compress_whole && db->getlen() > 0x7fffffff)
+  {
+    ERROR_MSG(_T("Error: add_db_data() - solid compression is limited to 2GB\n"));
+    return -1;
+  }
+#endif // NSIS_CONFIG_COMPRESSION_SUPPORT
 
   db_full_size += length + sizeof(int);
   return st;
@@ -2721,7 +2728,7 @@ int CEXEBuild::write_output(void)
   fh.siginfo=FH_SIG;
 
   int installinfo_compressed;
-  int fd_start = 0;
+  UINT fd_start = 0;
 
 #ifdef NSIS_CONFIG_COMPRESSION_SUPPORT
   if (build_compress_whole)
@@ -2751,9 +2758,10 @@ int CEXEBuild::write_output(void)
 
     if (!build_compress_whole)
     {
-      IGrowBufPtr::size_type length_of_all_following_data = ihd.getlen()+build_datablock.getlen()+(int)sizeof(firstheader)+(build_crcchk?sizeof(crc32_t):0);
+      IGrowBufPtr::size_type length_of_all_following_data = ihd.getlen()+build_datablock.getlen()+sizeof(firstheader)+(build_crcchk?sizeof(crc32_t):0);
+      int is_exe_sized = m_exehead_size + length_of_all_following_data < 0xffffffff;
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-      if (build_external_file < 0) build_external_file = length_of_all_following_data < INT_MAX ? !build_external_file : !!build_external_file;
+      if (build_external_file < 0) build_external_file = is_exe_sized ? !build_external_file : !!build_external_file;
 			// build_external_file is true/false from here onwards
 			if (build_external_file)
       {
@@ -2771,7 +2779,7 @@ int CEXEBuild::write_output(void)
           ERROR_MSG(_T("Error: can't continue, datablock bigger than current NSIS limit (%d%") NPRIs _T("B).\n"), IGrowBufPtr::islimited() ? 2 : 8, IGrowBufPtr::islimited() ? _T("G") : _T("E"));
           return PS_ERROR;
         }
-        fh.length_of_all_following_data=ihd.getlen()+(int)sizeof(firstheader)+(build_crcchk?sizeof(crc32_t):0);
+        fh.length_of_all_following_data=ihd.getlen()+sizeof(firstheader)+(build_crcchk?sizeof(crc32_t):0);
         IGrowBufPtr::size_type db_size = build_datablock.getlen();
         fh.datablock_lowpart = (DWORD)db_size;
         fh.datablock_highpart = (DWORD)(db_size>>32);
@@ -2782,16 +2790,23 @@ int CEXEBuild::write_output(void)
       else
 #endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
       {
-        if (length_of_all_following_data > INT_MAX)
+        if (!is_exe_sized)
         {
-          ERROR_MSG(_T("Error: can't continue, exehead datablock bigger than current NSIS limit (2GB).\n"));
+          ERROR_MSG(_T("Error: can't continue, exehead datablock bigger than current NSIS limit (%dGB).\n"), IGrowBufPtr::islimited() ? 2 : 4);
           return PS_ERROR;
         }
-        fh.length_of_all_following_data=truncate_cast(int, length_of_all_following_data);
+        fh.length_of_all_following_data=truncate_cast(DWORD, length_of_all_following_data);
       }
     }
     else
+    {
+      if (m_exehead_size+ihd.getlen()+build_datablock.getlen()+sizeof(firstheader)+(build_crcchk?sizeof(crc32_t):0) > (IGrowBufPtr::islimited() ? 0x7fffffff : 0xffffffff))
+      {
+        ERROR_MSG(_T("Error: can't continue, exehead datablock bigger than current NSIS compress whole limit (%dGB).\n"), IGrowBufPtr::islimited() ? 2 : 4);
+        return PS_ERROR;
+      }
       fd_start=fp.Ftell();
+    }
 
     try
     {
@@ -2951,8 +2966,8 @@ int CEXEBuild::write_output(void)
 #endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
     {
       UINT future = (build_crcchk ? sizeof(int) : 0) + (uninstall_size > 0 ? uninstall_size_full : 0);
-      UINT maxsize = (~(UINT)0) - (total_usize + future), totsizadd = dbsizeu < maxsize ? (UINT)dbsizeu : maxsize;
-      total_usize += totsizadd; // Might not be accurate, it is more important to not overflow the additions coming up
+      IGrowBufPtr::size_type maxsize = (~(IGrowBufPtr::size_type)0) - (total_usize + future), totsizadd = dbsizeu < maxsize ? (IGrowBufPtr::size_type)dbsizeu : maxsize;
+      total_usize += (DWORD)totsizadd; // Might not be accurate, it is more important to not overflow the additions coming up
     }
   }
 
@@ -2976,7 +2991,7 @@ int CEXEBuild::write_output(void)
     intptr_t left = dbl;
     while (left > 0)
     {
-      int l = min(build_filebuflen, left > INT_MAX ? INT_MAX : (int)left);
+      int l = min(build_filebuflen, left > 0x7fffffff ? (int)0x7fffffff : (int)left);
       char *dbptr = (char *) build_datablock.get(dbl - left, l);
 #ifdef NSIS_CONFIG_COMPRESSION_SUPPORT
       if (build_compress_whole)
@@ -3025,16 +3040,16 @@ int CEXEBuild::write_output(void)
 
     compressor->End();
 
-    unsigned fend = fp.Ftell();
+    UINT fend = (UINT)fp.Ftell64();
 
-    fh.length_of_all_following_data=fp.Ftell()-fd_start+(build_crcchk?sizeof(crc32_t):0);
+    fh.length_of_all_following_data=(DWORD)fp.Ftell64()-fd_start+(build_crcchk?sizeof(crc32_t):0);
     INFO_MSG(
-      _T("%10d / %d bytes\n"),
-      fp.Ftell() - fd_start,
+      _T("%10u / %u bytes\n"),
+      (DWORD)fp.Ftell64() - fd_start,
       data_block_size_before_uninst + fh.length_of_header + sizeof(firstheader) + uninstall_size_full
     );
 
-    fp.Fseek(fd_start,SEEK_SET);
+    fp.Fseek64(fd_start,SEEK_SET);
 
     try
     {
@@ -3052,7 +3067,7 @@ int CEXEBuild::write_output(void)
     if (build_crcchk)
     {
       // check rest of CRC
-      fp.Fseek(fd_start,SEEK_SET);
+      fp.Fseek64(fd_start,SEEK_SET);
       for (;;)
       {
         char buf[32768];
@@ -3062,7 +3077,7 @@ int CEXEBuild::write_output(void)
       }
     }
 #endif
-    fp.Fseek(fend,SEEK_SET); // reset eof flag
+    fp.Fseek64(fend,SEEK_SET); // reset eof flag
   }
 #endif
 
@@ -3100,7 +3115,7 @@ int CEXEBuild::write_output(void)
   else
 #endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   {
-    long fileend = fp.Ftell();
+    DWORD fileend = (DWORD)fp.Ftell64();
     UINT pc=(UINT)(((UINT64)fileend*1000)/(total_usize));
     INFO_MSG(_T("Total size:               %10u / %u bytes (%u.%u%%)\n"),
       fileend,total_usize,pc/10,pc%10);

@@ -1,1 +1,1 @@
-scons PREFIX="C:\NSIS\ExternalFile6" install TARGET_ARCH="amd64" ZLIB_W32="C:\NSIS\zlib128-dll-win64"
+scons PREFIX="C:\NSIS\ExternalFile7" install TARGET_ARCH="amd64" ZLIB_W32="C:\NSIS\zlib128-dll-win64"

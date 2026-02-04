@@ -6569,6 +6569,8 @@ int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, con
 
   mmap.clear();
 
+  if (db_offset == -1) return PS_ERROR;
+
   if (data_handle)
     *data_handle=ent.offsets[2];
 
@@ -6592,9 +6594,9 @@ int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, con
     else
 #endif//NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
     {
-      if (getcurdbsize() > 0x7fffffff)
+      if (getcurdbsize() > (IGrowBufPtr::islimited() ? 0x7fffffff : 0xffffffff))
       {
-        ERROR_MSG(_T("%") NPRIs _T("File: failed to add file, exehead datablock bigger than file output limit (2GB).\n"),generatecode?_T(""):_T("Reserve"));
+        ERROR_MSG(_T("%") NPRIs _T("File: failed to add file, exehead datablock bigger than file output limit (%dGB).\n"),generatecode?_T(""):_T("Reserve"), IGrowBufPtr::islimited() ? 2 : 4);
         return PS_ERROR;
       }
     }

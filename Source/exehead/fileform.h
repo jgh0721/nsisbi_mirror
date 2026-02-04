@@ -576,7 +576,7 @@ extern HANDLE g_dbex_hFile;
 extern int g_quit_flag;
 
 BOOL NSISCALL ReadSelfFile(LPVOID lpBuffer, DWORD nNumberOfBytesToRead);
-DWORD NSISCALL SetSelfFilePointer(LONG lDistanceToMove);
+DWORD NSISCALL SetSelfFilePointer(DWORD lDistanceToMove);
 
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 BOOL NSISCALL ReadExternalFile(LPVOID lpBuffer, DWORD nNumberOfBytesToRead);

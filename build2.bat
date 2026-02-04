@@ -1,1 +1,1 @@
-scons PREFIX="C:\NSIS\ExternalFile6" install ZLIB_W32="C:\NSIS\zlib128-dll-win32"
+scons PREFIX="C:\NSIS\ExternalFile7" install ZLIB_W32="C:\NSIS\zlib128-dll-win32"
