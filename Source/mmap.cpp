@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2019 Nullsoft and Contributors
+ * Copyright (C) 1999-2018 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -14,7 +14,6 @@
  * warranty.
  */
 
-#define _FILE_OFFSET_BITS 64 // for 64 bit seeking support on 32 bit non-windows machines
 #include "mmap.h"
 #include <cstdio> // for f*
 #include <cassert> // for assert
@@ -26,13 +25,6 @@
 #  include <sys/stat.h>
 #  include <fcntl.h>
 #  include <unistd.h>
-#  ifdef _LARGEFILE64_SOURCE
-#    define lseek64_helper lseek64
-#    define lseek64_offtype off64_t
-#  else
-#    define lseek64_helper lseek
-#    define lseek64_offtype off_t
-#  endif
 #endif
 #include "util.h"
 
@@ -203,11 +195,11 @@ void MMapFile::resize(IGrowBuf64::size_type newsize)
     {
       unsigned char c = 0;
 
-      if (lseek64_helper(m_hFileDesc, m_iSize, SEEK_SET) != (lseek64_offtype)-1)
+      if (lseek(m_hFileDesc, m_iSize, SEEK_SET) != (off_t)-1)
       {
         if (read(m_hFileDesc, &c, 1) != -1)
         {
-          if (lseek64_helper(m_hFileDesc, m_iSize, SEEK_SET) != (lseek64_offtype)-1)
+          if (lseek(m_hFileDesc, m_iSize, SEEK_SET) != (off_t)-1)
           {
             if (write(m_hFileDesc, &c, 1) != -1)
             {
