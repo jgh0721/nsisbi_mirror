@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2016 Nullsoft and Contributors
+ * Copyright (C) 1999-2017 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -78,10 +78,15 @@ static DWORD dbd_size, dbd_pos, dbd_srcpos, dbd_fulllen;
 static DWORD m_length;
 static DWORD m_pos;
 
+#define _calc_percent() (MulDiv(min(m_pos>>1,m_length>>1),100,m_length>>1))
+#ifdef NSIS_COMPRESS_WHOLE
 static int NSISCALL calc_percent()
 {
-  return MulDiv(min(m_pos>>1,m_length>>1),100,m_length>>1); // chop lowest bit off becuase of unsigned to signed
+  return _calc_percent();
 }
+#else
+#define calc_percent() _calc_percent()
+#endif
 
 #ifdef NSIS_CONFIG_VISIBLE_SUPPORT
 #if defined(NSIS_CONFIG_CRC_SUPPORT) || defined(NSIS_COMPRESS_WHOLE)
@@ -204,8 +209,13 @@ const TCHAR * NSISCALL loadHeaders(int cl_flags)
   mystrcpy(state_exe_file, trimslashtoend(state_exe_directory));
 
   {
+#if _MSC_VER >= 1300 // mingw workaround for GetFileSizeEx not found error
+    LARGE_INTEGER size;
+    if (!GetFileSizeEx(db_hFile, &size)) return _LANG_INVALIDCRC;
+#else
     ULARGE_INTEGER size;
     if (!(size.LowPart = GetFileSize(db_hFile, &size.HighPart))) return _LANG_INVALIDCRC;
+#endif
     left = m_length = (DWORD)(size.QuadPart & 0xffffffff);
   }
   while (left > 0)
@@ -453,7 +463,7 @@ int NSISCALL _dodecomp(INT64 offset, HANDLE hFileOut, unsigned char *outbuf, int
   int outbuffer_len=outbuf?outbuflen:OBUFSIZE;
   int retval=0;
   int input_len;
-  int exehead_only = offset == EXEHEAD_ONLY_READ;
+  int exehead_only = offset == DATALOC_EXEHEAD;
   crc32_t crc = 0;
 
   outbuffer = outbuf?(char*)outbuf:(inbuffer+IBUFSIZE);
@@ -482,7 +492,7 @@ int NSISCALL _dodecomp(INT64 offset, HANDLE hFileOut, unsigned char *outbuf, int
       if (!myReadFileData((LPVOID)inbuffer,l,exehead_only)) return -3;
 #ifdef NSIS_CONFIG_CRC_SUPPORT
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-      if (offset > EXEHEAD_ONLY_READ && g_has_external_file) crc = CRC32(crc, (unsigned char*)inbuffer, l);
+      if (!exehead_only && g_has_external_file) crc = CRC32(crc, (unsigned char*)inbuffer, l);
 #endif
 #endif
       g_inflate_stream.next_in = (unsigned char*) inbuffer;
@@ -529,7 +539,7 @@ int NSISCALL _dodecomp(INT64 offset, HANDLE hFileOut, unsigned char *outbuf, int
         {
 #ifdef NSIS_CONFIG_CRC_SUPPORT
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-          if (offset > EXEHEAD_ONLY_READ && g_has_external_file && crc != ex_crc) return -3;
+          if (!exehead_only && g_has_external_file && crc != ex_crc) return -3;
 #endif
 #endif
           return retval;
@@ -548,7 +558,7 @@ int NSISCALL _dodecomp(INT64 offset, HANDLE hFileOut, unsigned char *outbuf, int
         if (!myReadFileData((LPVOID)inbuffer,l,exehead_only)) return -3;
 #ifdef NSIS_CONFIG_CRC_SUPPORT
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-        if (offset > EXEHEAD_ONLY_READ && g_has_external_file) crc = CRC32(crc, (unsigned char*)inbuffer, l);
+        if (!exehead_only && g_has_external_file) crc = CRC32(crc, (unsigned char*)inbuffer, l);
 #endif
 #endif
         if (!myWriteFile(hFileOut,inbuffer,l)) return -2;
@@ -562,7 +572,7 @@ int NSISCALL _dodecomp(INT64 offset, HANDLE hFileOut, unsigned char *outbuf, int
       if (!myReadFileData((LPVOID)outbuf,l,exehead_only)) return -3;
 #ifdef NSIS_CONFIG_CRC_SUPPORT
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-      if (offset > EXEHEAD_ONLY_READ && g_has_external_file) crc = CRC32(crc, outbuf, l);
+      if (!exehead_only && g_has_external_file) crc = CRC32(crc, outbuf, l);
 #endif
 #endif
       retval=l;
@@ -570,7 +580,7 @@ int NSISCALL _dodecomp(INT64 offset, HANDLE hFileOut, unsigned char *outbuf, int
   }
 #ifdef NSIS_CONFIG_CRC_SUPPORT
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-  if (offset > EXEHEAD_ONLY_READ && g_has_external_file && crc != ex_crc) return -3;
+  if (!exehead_only && g_has_external_file && crc != ex_crc) return -3;
 #endif
 #endif
   return retval;

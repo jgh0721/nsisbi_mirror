@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2016 Nullsoft and Contributors
+ * Copyright (C) 1999-2017 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -130,7 +130,7 @@ int MMapFile::setfile(int hFile, DWORD dwSize)
   return 1;
 }
 
-void MMapFile::resize(size_t newsize)
+void MMapFile::resize(IGrowBufPtr::size_type newsize)
 {
   release();
 
@@ -227,17 +227,17 @@ void MMapFile::resize(size_t newsize)
   }
 }
 
-size_t MMapFile::getsize() const
+IGrowBufPtr::size_type MMapFile::getsize() const
 {
   return m_iSize;
 }
 
-void *MMapFile::get(size_t offset, size_t size) const
+void *MMapFile::get(IGrowBufPtr::size_type offset, IGrowBufPtr::size_type size) const
 {
   return get(offset, &size);
 }
 
-void *MMapFile::get(size_t offset, size_t *sizep) const
+void *MMapFile::get(IGrowBufPtr::size_type offset, IGrowBufPtr::size_type *sizep) const
 {
   if (!sizep)
     return NULL;
@@ -284,7 +284,7 @@ void *MMapFile::get(size_t offset, size_t *sizep) const
   return (void *)((char *)m_pView + offset - alignedoffset);
 }
 
-void *MMapFile::getmore(size_t offset, size_t size) const
+void *MMapFile::getmore(IGrowBufPtr::size_type offset, IGrowBufPtr::size_type size) const
 {
   void *pView;
   void *pViewBackup = m_pView;
