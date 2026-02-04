@@ -16,6 +16,7 @@ required = Split("""
 	DialogTemplate.cpp
 	dirreader.cpp
 	growbuf.cpp
+	growbuf64.cpp
 	mmap.cpp
 	BinInterop.cpp
 	ResourceEditor.cpp

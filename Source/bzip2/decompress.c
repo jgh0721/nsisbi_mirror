@@ -82,7 +82,7 @@
    { retVal = rrr; goto save_state_and_return; };
 
 
-static int NSISCALL __mygetbits(int *vtmp, int nnn, DState* s)
+int NSISCALL __mygetbits(int *vtmp, int nnn, DState* s)
 {
    for (;;) {
       if (s->bsLive >= nnn) {
@@ -111,7 +111,7 @@ static int NSISCALL __mygetbits(int *vtmp, int nnn, DState* s)
 #define GET_BIT(lll,uuu)                          \
    GET_BITS(lll,uuu,1)
 
-static int NSISCALL getmtf1(DState_save *sv,DState* s)
+int NSISCALL getmtf1(DState_save *sv,DState* s)
 {
    if (sv->groupPos == 0) {
       sv->groupNo++;
@@ -150,7 +150,7 @@ static int NSISCALL getmtf1(DState_save *sv,DState* s)
 /*---------------------------------------------------*/
 Int32 NSISCALL BZ2_decompress ( DState* s )
 {
-   Int32 uc;
+   Int32      uc;
    Int32      retVal;
    Int32      minLen, maxLen;
 

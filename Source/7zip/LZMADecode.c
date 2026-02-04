@@ -4,7 +4,7 @@
  * This file is a part of LZMA compression module for NSIS.
  * 
  * Original LZMA SDK Copyright (C) 1999-2006 Igor Pavlov
- * Modifications Copyright (C) 2003-2021 Amir Szekely <kichik@netvision.net.il>
+ * Modifications Copyright (C) 2003-2022 Amir Szekely <kichik@netvision.net.il>
  * 
  * Licensed under the Common Public License version 1.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -137,18 +137,17 @@ StopCompilingDueBUG
 void LZMACALL lzmaInit(lzma_stream *s)
 {
   size_t i = sizeof(lzma_stream);
-
-  if (s->dictionary)
-    lzmafree(s->dictionary);
-
-  if (s->dynamicData)
-    lzmafree(s->dynamicData);
-
   while (i--)
     ((Byte *)s)[i] = 0;
 
   s->rep0 = s->rep1 = s->rep2 = s->rep3 = 1;
   s->range = (0xFFFFFFFF);
+}
+
+void LZMACALL lzmaEnd(lzma_stream *s)
+{
+  if (s->dictionary) lzmafree(s->dictionary), s->dictionary = NULL;
+  if (s->dynamicData) lzmafree(s->dynamicData), s->dynamicData = NULL;
 }
 
 int LZMACALL lzmaDecode(lzma_stream *s)
@@ -282,7 +281,7 @@ int LZMACALL lzmaDecode(lzma_stream *s)
     if (bit == 0)
     {
       probs = p + Literal + (LZMA_LIT_SIZE *
-        ((((UInt32)totalOut & literalPosMask) << lc) + (previousByte >> (8 - lc))));
+        (((totalOut & literalPosMask) << lc) + (previousByte >> (8 - lc))));
 
       if (state < 4) state = 0;
       else if (state < 10) state -= 3;

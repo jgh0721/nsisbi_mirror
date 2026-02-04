@@ -48,6 +48,7 @@
 #ifdef NSIS_CONFIG_COMPRESSION_SUPPORT
 // Changed by Amir Szekely 31st July 2002
 #include "compressor.h"
+#include "cmtw.h"
 #include "czlib.h"
 #include "cbzip2.h"
 #include "clzma.h"
@@ -595,11 +596,17 @@ class CEXEBuild {
     tstring stub_filename;
 
 #ifdef NSIS_CONFIG_COMPRESSION_SUPPORT
+#if 1
+    CMTW *compressor;
+    CMTW mtw_compressor;
+#else
     ICompressor *compressor;
     CZlib zlib_compressor;
     CBzip2 bzip2_compressor;
     CLZMA lzma_compressor;
     CLZ4 lz4_compressor;
+#endif
+
 #endif
     bool build_compressor_set;
     bool build_compressor_final;
@@ -607,6 +614,7 @@ class CEXEBuild {
     int build_compress;
     int build_compress_level;
     int build_compress_dict_size;
+    int build_compress_num_threads;
 
     bool no_space_texts;
     bool build_unicode;// generate installer with unicode exehead?

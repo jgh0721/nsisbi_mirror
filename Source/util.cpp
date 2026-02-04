@@ -68,6 +68,27 @@ using namespace std;
 extern int g_display_errors;
 extern FILE *g_output, *g_errout;
 
+unsigned int get_logical_cpu_count()
+{
+  unsigned int count;
+
+#if 1
+#ifdef _WIN32
+  // Win2000+
+  SYSTEM_INFO sysinfo;
+  GetSystemInfo(&sysinfo);
+  count = sysinfo.dwNumberOfProcessors;
+#else
+  count = sysconf(_SC_NPROCESSORS_CONF);
+#endif
+#else
+  // is wrong on windows at least, result is actual count times 2.
+  unsigned int regs[4];
+  cpuID(1, regs);
+  count = (regs[1] >> 16) & 0xff; // EBX[23:16]
+#endif
+  return count;
+}
 
 #ifdef _WIN32
 bool GetFileSize64(HANDLE hFile, ULARGE_INTEGER &uli);

@@ -2,7 +2,7 @@
  * This file is a part of the zlib compression module for NSIS.
  * 
  * Copyright and license information can be found below.
- * Modifications Copyright (C) 1999-2021 Nullsoft and Contributors
+ * Modifications Copyright (C) 1999-2022 Nullsoft and Contributors
  * 
  * The original zlib source code is available at
  * http://www.zlib.net/
@@ -31,12 +31,12 @@
 #ifndef _Z_UTIL_H
 #define _Z_UTIL_H
 
-#include "../Platform.h"
+//#include "../Platform.h"
 #include "ZLIB.H"
-#include "../tchar.h"
+//#include "../tchar.h"
 
 #ifndef local
-#  define local static
+#  define local
 #endif
 
 typedef unsigned char  uch;

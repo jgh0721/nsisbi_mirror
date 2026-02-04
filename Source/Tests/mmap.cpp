@@ -30,7 +30,7 @@ public:
 
     MMapFile mmap;
     mmap.resize(BUF_SIZE);
-    CPPUNIT_ASSERT_EQUAL( BUF_SIZE, mmap.getsize() );
+    CPPUNIT_ASSERT_EQUAL( BUF_SIZE, (int)mmap.getsize() );
 
     // set content
 

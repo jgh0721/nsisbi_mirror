@@ -160,7 +160,8 @@ CEXEBuild::CEXEBuild(signed char pponly, bool warnaserror) :
 
   // Added by Amir Szekely 31st July 2002
 #ifdef NSIS_CONFIG_COMPRESSION_SUPPORT
-  compressor = &zlib_compressor;
+  compressor = &mtw_compressor;
+  compressor->SetCompressor(CMTW::ZLIB);
 #endif
   build_compressor_set = false;
   build_compressor_final = false;
@@ -168,6 +169,7 @@ CEXEBuild::CEXEBuild(signed char pponly, bool warnaserror) :
   build_compress=1;
   build_compress_level=9;
   build_compress_dict_size=1<<23;
+  build_compress_num_threads=get_logical_cpu_count();
 
   cur_entries=&build_entries;
   cur_instruction_entry_map=&build_instruction_entry_map;
@@ -184,7 +186,7 @@ CEXEBuild::CEXEBuild(signed char pponly, bool warnaserror) :
   cur_page=0;
   cur_page_type=-1;
 
-  build_filebuflen=32<<20; // 32mb
+  build_filebuflen=min(max(build_compress_num_threads * 4, 32), 2047) << 20;
 
   sectiongroup_open_cnt=0;
   build_cursection_isfunc=0;
@@ -915,12 +917,12 @@ IGrowBuf64::size_type CEXEBuild::add_db_data(IMMap *mmap, crc32_t *ex_crc) // re
   if (length && !build_compress_whole && build_compress)
   {
     // grow datablock so that there is room to compress into
-    FIRST_INT_TYPE bufferlen = length + ((length + 1024)/ 10); // file length + 10%
+    FIRST_INT_TYPE bufferlen = length + 1024 + (length / 10); // file length + 10%
     if (st+bufferlen+FIRST_INT_SIZEOF < 0) // we've hit a signed integer overflow
       bufferlen = (FIRST_INT_TYPE)(FIRST_INT_MAXDATA-st); // so maximize compressor room and hope the file compresses well
     db->resize(st + bufferlen + FIRST_INT_SIZEOF);
 
-    int n = compressor->Init(build_compress_level, build_compress_dict_size);
+    int n = compressor->Init(build_compress_level, build_compress_dict_size, build_compress_num_threads);
     if (n != C_OK)
     {
       ERROR_MSG(_T("Internal compiler error #12345: deflateInit() failed(%") NPRIs _T(" [%d]).\n"), compressor->GetErrStr(n), n);
@@ -1070,10 +1072,10 @@ int CEXEBuild::add_data(const char *data, int length, IGrowBuf *dblock, crc32_t 
   if (!build_compress_whole && build_compress)
   {
     // grow datablock so that there is room to compress into
-    int bufferlen=length+1024+length/4; // give a nice 25% extra space
+    int bufferlen=length+1024+(length/10); // give 10% extra space
     dblock->resize(st+bufferlen+FIRST_INT_SIZEOF);
 
-    int n = compressor->Init(build_compress_level, build_compress_dict_size);
+    int n = compressor->Init(build_compress_level, build_compress_dict_size, build_compress_num_threads);
     if (n != C_OK)
     {
       ERROR_MSG(_T("Internal compiler error #12345: deflateInit() failed(%") NPRIs _T(" [%d]).\n"), compressor->GetErrStr(n), n);
@@ -2787,12 +2789,12 @@ retry_output:
   fh.siginfo=FH_SIG;
 
   int installinfo_compressed;
-  int fd_start = 0;
+  UINT64 fd_start = 0;
 
 #ifdef NSIS_CONFIG_COMPRESSION_SUPPORT
   if (build_compress_whole)
   {
-    int n = compressor->Init(build_compress_level, build_compress_dict_size);
+    int n = compressor->Init(build_compress_level, build_compress_dict_size, build_compress_num_threads);
     if (n != C_OK)
     {
       ERROR_MSG(_T("Internal compiler error #12345: deflateInit() failed(%") NPRIs _T(" [%d]).\n"), compressor->GetErrStr(n), n);
@@ -2906,7 +2908,7 @@ retry_output:
         ERROR_MSG(_T("Error: can't continue, exehead bigger than current Windows limit (%u%") NPRIs _T(").\n"),ls.UInt(),ls.Scale());
         return PS_ERROR;
       }
-      fd_start=fp.Ftell();
+      fd_start=fp.Ftell64();
     }
 
     try
@@ -3215,7 +3217,7 @@ retry_output:
       (UINT32)((UINT64)(data_block_size_before_uninst + fh.length_of_header + sizeof(firstheader) + uninstall_size_full))
     );
 
-    fp.Fseek(fd_start,SEEK_SET);
+    fp.Fseek64(fd_start,SEEK_SET);
 
     try
     {
@@ -3464,7 +3466,7 @@ int CEXEBuild::uninstall_generate()
       // compress uninstaller too
       {
         char obuf[65536];
-        int n = compressor->Init(build_compress_level, build_compress_dict_size);
+        int n = compressor->Init(build_compress_level, build_compress_dict_size, build_compress_num_threads);
         if (n != C_OK)
         {
           ERROR_MSG(_T("Internal compiler error #12345: deflateInit() failed(%") NPRIs _T(" [%d]).\n"), compressor->GetErrStr(n), n);

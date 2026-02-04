@@ -28,6 +28,19 @@
 #include "../tchar.h"
 
 #ifdef NSIS_CONFIG_COMPRESSION_SUPPORT
+
+#if 1
+
+#include "../mtw/mtwdecompress.h"
+#define z_stream mtw_decstream
+#define inflateInit(x) dmtwInit(x)
+#define inflateReset(x) dmtwInit((x), get_logical_cpu_count(), 0)
+#define inflate(x) dmtwDecode(x)
+#define Z_OK MTW_OK
+#define Z_STREAM_END MTW_STREAM_END
+
+#else
+
 #ifdef NSIS_COMPRESS_USE_ZLIB
 #include "../zlib/ZLIB.H"
 #endif
@@ -63,6 +76,8 @@
 #define Z_OK BZ_OK
 #define Z_STREAM_END BZ_STREAM_END
 #endif//NSIS_COMPRESS_USE_BZIP2
+
+#endif
 #endif//NSIS_CONFIG_COMPRESSION_SUPPORT
 
 struct block_header g_blocks[BLOCKS_NUM];

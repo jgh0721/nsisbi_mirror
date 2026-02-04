@@ -99,7 +99,7 @@ if defenv.WhereIs('hhc', os.environ['PATH']):
 	default_doctype = 'chm'
 
 import time
-cvs_version = time.strftime('%d-%b-%Y.cvs', time.gmtime(int(os.environ.get('SOURCE_DATE_EPOCH', time.time()))))
+cvs_version = time.strftime('%d-%b-%Y.cvs-beta', time.gmtime(int(os.environ.get('SOURCE_DATE_EPOCH', time.time()))))
 
 opts = Variables()
 

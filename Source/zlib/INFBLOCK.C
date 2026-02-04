@@ -2,7 +2,7 @@
  * This file is a part of the zlib compression module for NSIS.
  * 
  * Copyright and license information can be found below.
- * Modifications Copyright (C) 1999-2021 Nullsoft and Contributors
+ * Modifications Copyright (C) 1999-2022 Nullsoft and Contributors
  * 
  * The original zlib source code is available at
  * http://www.zlib.net/
@@ -15,8 +15,8 @@
  * create viewable messages.
  */
 
-#include "../Platform.h"
-#include "../exehead/config.h"
+//#include "../Platform.h"
+//#include "../exehead/config.h"
 
 #include "ZUTIL.H"
 
@@ -60,40 +60,6 @@
 typedef struct inflate_blocks_state FAR inflate_blocks_statef;
 #define exop word.what.Exop
 #define bits word.what.Bits
-
-/* And'ing with mask[n] masks the lower n bits */
-local unsigned short inflate_mask[17] = {
-    0x0000,
-    0x0001, 0x0003, 0x0007, 0x000f, 0x001f, 0x003f, 0x007f, 0x00ff,
-    0x01ff, 0x03ff, 0x07ff, 0x0fff, 0x1fff, 0x3fff, 0x7fff, 0xffff
-}; // use to reduce .data #define INFLATE_MASK(x, n) (x & (~((unsigned short) 0xFFFF << n)))
-local const char border[] = { /* Order of the bit length code lengths */
-        16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15};
-
-/* Tables for deflate from PKZIP's appnote.txt. */
-local const unsigned short  cplens[31] = { /* Copy lengths for literal codes 257..285 */
-        3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31,
-        35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258, 0, 0};
-        /* see note #13 above about 258 */
-local const unsigned short  cplext[31] = { /* Extra bits for literal codes 257..285 */
-        0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2,
-        3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0, 112, 112}; /* 112==invalid */
-local const unsigned short  cpdist[30] = { /* Copy offsets for distance codes 0..29 */
-        1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193,
-        257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145,
-        8193, 12289, 16385, 24577};
-local const unsigned short  cpdext[30] = { /* Extra bits for distance codes */
-        0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6,
-        7, 7, 8, 8, 9, 9, 10, 10, 11, 11,
-        12, 12, 13, 13};
-
-/* build fixed tables only once--keep them here */
-local char fixed_built = 0;
-local inflate_huft fixed_mem[FIXEDH];
-local uInt fixed_bl=9;
-local uInt fixed_bd=5;
-local inflate_huft *fixed_tl;
-local inflate_huft *fixed_td;
 
 /* copy as much as possible from the sliding window to the output area */
 local void ZEXPORT inflate_flush(z)
@@ -149,7 +115,7 @@ uIntf *m,               /* maximum lookup bits, returns actual */
 inflate_huft *hp,       /* space for trees */
 uInt *hn)               /* working area: values in order of bit length */
 {
-  static uIntf v[288];             /* work area for huft_build */
+  uIntf v[288];                 /* work area for huft_build */
   uInt a;                       /* counter for codes of length k */
   uInt c[BMAX+1];               /* bit length count table */
   uInt f;                       /* i repeats in table every f entries */
@@ -334,6 +300,38 @@ int ZEXPORT inflate(z_streamp z)
   inflate_blocks_statef *s = &z->blocks;
   inflate_codes_statef *c = &s->sub.decode.t_codes;  /* codes state */
 
+  /* And'ing with mask[n] masks the lower n bits */
+  const unsigned short inflate_mask[17] = {
+    0x0000,
+    0x0001, 0x0003, 0x0007, 0x000f, 0x001f, 0x003f, 0x007f, 0x00ff,
+    0x01ff, 0x03ff, 0x07ff, 0x0fff, 0x1fff, 0x3fff, 0x7fff, 0xffff
+  }; // use to reduce .data #define INFLATE_MASK(x, n) (x & (~((unsigned short) 0xFFFF << n)))
+  const char border[] = { /* Order of the bit length code lengths */
+        16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15};
+
+  /* Tables for deflate from PKZIP's appnote.txt. */
+  const unsigned short  cplens[31] = { /* Copy lengths for literal codes 257..285 */
+        3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31,
+        35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258, 0, 0};
+        /* see note #13 above about 258 */
+  const unsigned short  cplext[31] = { /* Extra bits for literal codes 257..285 */
+        0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2,
+        3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0, 112, 112}; /* 112==invalid */
+  const unsigned short  cpdist[30] = { /* Copy offsets for distance codes 0..29 */
+        1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193,
+        257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145,
+        8193, 12289, 16385, 24577};
+  const unsigned short  cpdext[30] = { /* Extra bits for distance codes */
+        0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6,
+        7, 7, 8, 8, 9, 9, 10, 10, 11, 11,
+        12, 12, 13, 13};
+
+  inflate_huft fixed_mem[FIXEDH];
+  uInt fixed_bl=9;
+  uInt fixed_bd=5;
+  inflate_huft *fixed_tl;
+  inflate_huft *fixed_td;
+
   // lousy two bytes saved by doing this
   struct
   {
@@ -383,11 +381,11 @@ int ZEXPORT inflate(z_streamp z)
           Tracev((stderr, _T("inflate:     fixed codes block%s\n"),
                  LAST ? _T(" (last)") : _T("")));
           {
-            if (!fixed_built)
+//            if (!fixed_built)
             {
               int _k;              /* temporary variable */
               uInt f = 0;         /* number of hufts used in fixed_mem */
-              static uIntf c[288];           /* length list for huft_build */
+              uIntf c[288];           /* length list for huft_build */
 
               /* literal table */
               for (_k = 0; _k < 288; _k++)
@@ -409,7 +407,7 @@ int ZEXPORT inflate(z_streamp z)
               huft_build(c, 30, 0, cpdist, cpdext, &fixed_td, &fixed_bd, fixed_mem, &f);
 
               /* done */
-              fixed_built++;
+//              fixed_built++;
             }
 
             //s->sub.decode.t_codes.mode = CODES_START;

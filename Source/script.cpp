@@ -2559,11 +2559,16 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
       }
 
       int k=line.gettoken_enum(a, _T("zlib\0bzip2\0lzma\0lz4\0"));
+      if (k == 1)
+      {
+        ERROR_MSG(_T("SetCompressor: bzip2 compression is disabled in this beta build due to an obscure codec issue.\n"));
+        return PS_ERROR;
+      }
       switch (k) {
-        case 0: compressor = &zlib_compressor; break;
-        case 1: compressor = &bzip2_compressor; break;
-        case 2: compressor = &lzma_compressor; break;
-        case 3: compressor = &lz4_compressor; break;
+        case 0: compressor->SetCompressor(CMTW::ZLIB); break;
+        case 1: compressor->SetCompressor(CMTW::BZIP2); break;
+        case 2: compressor->SetCompressor(CMTW::LZMA); break;
+        case 3: compressor->SetCompressor(CMTW::LZ4); break;
         default: PRINTHELP();
       }
 
@@ -2880,7 +2885,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
 #ifdef NSIS_CONFIG_COMPRESSION_SUPPORT
     case TOK_SETCOMPRESSIONLEVEL:
     {
-      if (compressor == &lzma_compressor)
+      if (compressor->GetCompressor() == CMTW::LZMA)
         warning_fl(DW_COMP_LEVEL_IGNORE, _T("SetCompressionLevel: compressor is set to LZMA. Effectively ignored."));
       if (build_compressor_set && build_compress_whole)
         warning_fl(DW_COMP_LEVEL_IGNORE, _T("SetCompressionLevel: data already compressed in compress whole mode. Effectively ignored."));
@@ -2893,7 +2898,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
     return PS_OK;
     case TOK_SETCOMPRESSORDICTSIZE:
     {
-      if (compressor != &lzma_compressor)
+      if (compressor->GetCompressor() != CMTW::LZMA)
         warning_fl(DW_COMP_DICT_IGNORE, _T("SetCompressorDictSize: compressor is not set to LZMA. Effectively ignored."));
       if (build_compressor_set && build_compress_whole)
         warning_fl(DW_COMP_DICT_IGNORE, _T("SetCompressorDictSize: data already compressed in compress whole mode. Effectively ignored."));
@@ -2905,9 +2910,15 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
       build_compress_dict_size <<= 20;
     }
     return PS_OK;
+    case TOK_SETCOMPRESSORNUMTHREADS:
+      build_compress_num_threads=line.gettoken_int(1);
+      if (build_compress_num_threads < 1) build_compress_num_threads = get_logical_cpu_count();
+      SCRIPT_MSG(_T("SetCompressorNumThreads: %d\n"),build_compress_num_threads);
+    return PS_OK;
 #else
     case TOK_SETCOMPRESSIONLEVEL:
     case TOK_SETCOMPRESSORDICTSIZE:
+    case TOK_SETCOMPRESSORNUMTHREADS:
       ERROR_MSG(_T("Error: %") NPRIs _T(" specified, NSIS_CONFIG_COMPRESSION_SUPPORT not defined.\n"),  line.gettoken_str(0));
     return PS_ERROR;
 #endif //~ NSIS_CONFIG_COMPRESSION_SUPPORT

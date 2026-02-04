@@ -56,6 +56,28 @@ const NSIS_STRING*const g_usrvarsstart = (const NSIS_STRING*const) g_usrvarssect
 #  endif
 #endif
 
+unsigned int get_logical_cpu_count()
+{
+  unsigned int count;
+
+#if 1
+#ifdef _WIN32
+  // Win2000+
+  SYSTEM_INFO sysinfo;
+  GetSystemInfo(&sysinfo);
+  count = sysinfo.dwNumberOfProcessors;
+#else
+  count = sysconf(_SC_NPROCESSORS_CONF);
+#endif
+#else
+  // is wrong on windows at least, result is actual count times 2.
+  unsigned int regs[4];
+  cpuID(1, regs);
+  count = (regs[1] >> 16) & 0xff; // EBX[23:16]
+#endif
+  return count;
+}
+
 const UINT32 g_restrictedacl[] = {
   0x00340002, 0x00000002, // ACL (ACL_REVISION2, 2 ACEs)
   0x00180300, // ACCESS_ALLOWED_ACE:ACE_HEADER (ACCESS_ALLOWED_ACE_TYPE, CONTAINER_INHERIT_ACE|OBJECT_INHERIT_ACE)

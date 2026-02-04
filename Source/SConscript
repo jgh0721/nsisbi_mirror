@@ -56,6 +56,12 @@ lzma_files = Split("""
 	7zip/Common/CRC.cpp
 """)
 
+mtw_files = Split("""
+    cmtw.cpp
+    mtw/mtwthreads.c
+    mtw/linkedlist.c
+""")
+
 libs = Split("""
 	gdi32
 	user32
@@ -98,7 +104,7 @@ lzma_files = lzma_env.Object(lzma_files)
 
 ##### Compile makensis
 
-files = makensis_files + bzip2_files + lzma_files + lz4_files
+files = makensis_files + bzip2_files + lzma_files + lz4_files + mtw_files
 
 makensis = env.Program(target, files)
 

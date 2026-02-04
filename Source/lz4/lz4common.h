@@ -101,7 +101,7 @@ int LZ4_versionNumber (void);
 
 #include <stdlib.h>   /* malloc, calloc, free */
 #include "../Platform.h"
-#ifdef EXEHEAD
+#ifdef _WIN32
 #include <windows.h>
 #define ALLOCATOR(n,s) GlobalAlloc(GPTR, ((n)*(s)))
 #define FREEMEM        GlobalFree

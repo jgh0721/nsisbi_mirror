@@ -65,6 +65,14 @@ If \e{/SOLID} is used, all of the installer data is compressed in one block. Thi
 
 Sets the dictionary size in megabytes (MB) used by the LZMA compressor (default is 8 MB).
 
+\S2{asetcompressornumthreads} SetCompressorNumThreads
+
+\c num_threads
+
+Sets the number of threads the compressor should use. To autodetect number of cpu threads, use zero or a negative number (this is the default behaviour).
+
+Note: this setting does not affect the installer thread count, it is always autodetected.
+
 \S2{asetdatablockoptimize} SetDatablockOptimize
 
 \c \\<b\\>on\\</b\\>|off
