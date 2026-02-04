@@ -14,18 +14,25 @@
  * warranty.
  */
 
+#define _FILE_OFFSET_BITS 64 // for 64 bit seeking support on 32 bit non-windows machines
 #include "mmap.h"
 #include <cstdio> // for f*
 #include <cassert> // for assert
 #include "tchar.h"
 #include <limits.h>
 #ifndef _WIN32
-#  define _FILE_OFFSET_BITS 64 // for 64 bit seeking support on 32 bit machines
 #  include <sys/types.h> // for freebsd
 #  include <sys/mman.h>
 #  include <sys/stat.h>
 #  include <fcntl.h>
 #  include <unistd.h>
+#  ifdef _LARGEFILE64_SOURCE
+#    define lseek64_helper lseek64
+#    define lseek64_offtype off64_t
+#  else
+#    define lseek64_helper lseek
+#    define lseek64_offtype off_t
+#  endif
 #endif
 #include "util.h"
 
@@ -196,11 +203,11 @@ void MMapFile::resize(IGrowBuf64::size_type newsize)
     {
       unsigned char c = 0;
 
-      if (lseek(m_hFileDesc, m_iSize, SEEK_SET) != (off_t)-1)
+      if (lseek64_helper(m_hFileDesc, m_iSize, SEEK_SET) != (lseek64_offtype)-1)
       {
         if (read(m_hFileDesc, &c, 1) != -1)
         {
-          if (lseek(m_hFileDesc, m_iSize, SEEK_SET) != (off_t)-1)
+          if (lseek64_helper(m_hFileDesc, m_iSize, SEEK_SET) != (lseek64_offtype)-1)
           {
             if (write(m_hFileDesc, &c, 1) != -1)
             {

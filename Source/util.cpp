@@ -15,6 +15,7 @@
  */
 
 #include "Platform.h"
+#define _FILE_OFFSET_BITS 64 // for 64 bit seeking support on 32 bit non-windows machines
 #include <stdio.h>
 #include <stdarg.h>
 #include <time.h>
@@ -28,7 +29,6 @@
 #include "BinInterop.h"
 
 #ifndef _WIN32
-#  define _FILE_OFFSET_BITS 64 // for 64 bit seeking support on 32 bit machines
 #  include <sys/types.h>
 #  include <ctype.h>
 #  include <unistd.h> // for close(2)
@@ -40,12 +40,29 @@
 #  ifdef _UNICODE
 #    include <wchar.h>
 #  endif
-#  define _myseek64 lseek
-#  define _myfileno fileno
-#else // _WIN32
-#  define _myseek64 _lseeki64
-#  define _myfileno _fileno
 #endif // ~_WIN32
+#ifdef _LARGEFILE64_SOURCE
+#  define _myfopen64 fopen64
+#  define _myseek64 lseek64
+#  define _myfileno fileno
+#  define seek64_offtype off64_t
+#  define _myfgetpos64 fgetpos64
+#  define _myfsetpos64 fsetpos64
+#  define fpos64_offtype fpos64_t
+#else
+#  define _myfopen64 fopen
+#  ifdef _WIN32
+#    define _myseek64 _lseeki64
+#    define _myfileno _fileno
+#  else
+#    define _myseek64 lseek
+#    define _myfileno fileno
+#  endif
+#  define seek64_offtype off_t
+#  define _myfgetpos64 fgetpos
+#  define _myfsetpos64 fsetpos
+#  define fpos64_offtype fpos_t
+#endif
 
 #define seek64_helper(f, o, w) _myseek64((_myfileno(f)), (o), (w))
 #define tell64_helper(f) seek64_helper((f), 0, SEEK_CUR)
@@ -629,7 +646,7 @@ FILE* my_fopen(const TCHAR *path, const char *mode)
 {
   FILE*f = 0;
 #ifndef _UNICODE
-  f = fopen(path, mode);
+  f = _myfopen64(path, mode);
 #else
 #ifdef _WIN32
   TCHAR tmode[20];
@@ -639,7 +656,7 @@ FILE* my_fopen(const TCHAR *path, const char *mode)
   char *nativepath = NSISRT_wctombpath(path);
   if (nativepath)
   {
-    f = fopen(nativepath, mode);
+    f = _myfopen64(nativepath, mode);
     NSISRT_free(nativepath);
   }
 #endif
@@ -649,8 +666,8 @@ FILE* my_fopen(const TCHAR *path, const char *mode)
 
 int myfgetsetpos(FILE *stream)
 {
-  fpos_t pos;
-  return ((fgetpos(stream, &pos) == 0) && (fsetpos(stream, &pos) == 0));
+  fpos64_offtype pos;
+  return ((_myfgetpos64(stream, &pos) == 0) && (_myfsetpos64(stream, &pos) == 0));
 }
 
 INT64 myftell64(FILE *stream)
@@ -659,7 +676,7 @@ INT64 myftell64(FILE *stream)
 }
 int myfseek64(FILE *stream, INT64 offset, int origin)
 {
-  return (myfgetsetpos(stream)) ? ((seek64_helper(stream, offset, origin) == -(INT64)1) ? -1 : 0) : -1;
+  return (myfgetsetpos(stream)) ? ((seek64_helper(stream, offset, origin) == (seek64_offtype)-1) ? -1 : 0) : -1;
 }
 
 FileWriter::FileWriter()
