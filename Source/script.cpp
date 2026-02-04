@@ -3694,7 +3694,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
           }
           int tf=0;
           TCHAR *fn = my_convert(t);
-          int v=do_add_file(fn, attrib, rec, &tf, NULL, which_token == TOK_FILE, NULL, excluded);
+          int v=do_add_file(fn, attrib, rec, &tf, NULL, which_token == TOK_FILE, NULL, NULL, excluded);
           my_convert_free(fn);
           if (v != PS_OK) return v;
           if (!tf)
@@ -4993,7 +4993,9 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
       }
 
       tstring dllName = get_file_name(dllPath);
-      int data_handle = m_pPlugins->GetDllDataHandle(!!uninstall_mode, command), ret;
+      IGrowBufPtr::size_type data_handle = m_pPlugins->GetDllDataHandle(!!uninstall_mode, command);
+      crc32_t crc = m_pPlugins->GetDllCRCValue(!!uninstall_mode, command);
+      int ret;
 
       if (uninstall_mode) uninst_plugin_used = true; else plugin_used = true;
 
@@ -5006,7 +5008,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
       wsprintf(tempDLL, _T("$PLUGINSDIR\\%") NPRIs, dllName.c_str()); // DLL name on the end-users machine
 
       // Add the DLL to the installer
-      if (data_handle == -1)
+      if ((intptr_t)data_handle == -1)
       {
         int files_added;
         const int old_build_allowskipfiles=build_allowskipfiles;
@@ -5020,11 +5022,11 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
         // times for each command in the DLL, this is actually not the case
         // because of CEXEBuild::datablock_optimize() that tries to discover
         // duplicates and reuse them.
-        ret=do_add_file(dllPath.c_str(),0,0,&files_added,tempDLL,2,&data_handle); // 2 means no size add
+        ret=do_add_file(dllPath.c_str(),0,0,&files_added,tempDLL,2,&data_handle,&crc); // 2 means no size add
         if (ret != PS_OK) {
           return ret;
         }
-        m_pPlugins->SetDllDataHandle(!!uninstall_mode, command, data_handle);
+        m_pPlugins->SetDllDataHandle(!!uninstall_mode, command, data_handle, crc);
         build_overwrite=old_build_overwrite;
         build_datesave=old_build_datesave;
         build_allowskipfiles=old_build_allowskipfiles;
@@ -5042,16 +5044,18 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
         ent.offsets[0]=1; // overwrite off
         ent.offsets[0]|=(MB_RETRYCANCEL|MB_ICONSTOP|(IDCANCEL<<21))<<3;
         ent.offsets[1]=add_string(tempDLL);
-        ent.offsets[2]=data_handle;
-        ent.offsets[3]=0xffffffff;
+        ent.offsets[2]=(DWORD)data_handle;
+        ent.offsets[3]=(DWORD)(data_handle>>32);
         ent.offsets[4]=0xffffffff;
-        ent.offsets[5]=DefineInnerLangString(NLF_FILE_ERROR);
+        ent.offsets[5]=0xffffffff;
+        ent.offsets[6]=DefineInnerLangString(NLF_FILE_ERROR);
+        ent.offsets[7]=crc;
         if ((ret=add_entry(&ent)) != PS_OK) return ret;
       }
 
       // SetDetailsPrint lastused
       ret=add_entry_direct(EW_SETFLAG, FLAG_OFFSET(status_update), 0, 1);
-      if (ret != PS_OK) return ret;
+      if (ret != PS_OK) return (int)ret;
 
       // Call the DLL
       tstring funcname = get_string_suffix(command, _T("::"));
@@ -5073,7 +5077,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
         if (!_tcsicmp(line.gettoken_str(w), _T("/NOUNLOAD"))) nounloadmisused=1;
         ent.offsets[1]=0;
         ent.offsets[2]=0;
-        if ((ret=add_entry(&ent)) != PS_OK) return ret;
+        if ((ret=add_entry(&ent)) != PS_OK) return (int)ret;
         SCRIPT_MSG(_T(" %") NPRIs,line.gettoken_str(i));
       }
       SCRIPT_MSG(_T("\n"));
@@ -5087,7 +5091,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
       ent.offsets[2]=0;
       ent.offsets[3]=nounload|build_plugin_unload;
       ent.offsets[4]=1;
-      if ((ret=add_entry(&ent)) != PS_OK) return ret;
+      if ((ret=add_entry(&ent)) != PS_OK) return (int)ret;
 
       DefineInnerLangString(NLF_SYMBOL_NOT_FOUND);
       DefineInnerLangString(NLF_COULD_NOT_LOAD);
@@ -5126,7 +5130,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
 }
 
 #ifdef NSIS_SUPPORT_FILE
-int CEXEBuild::do_add_file(const TCHAR *lgss, int attrib, int recurse, int *total_files, const TCHAR *name_override, int generatecode, int *data_handle, const set<tstring>& excluded, const tstring& basedir, bool dir_created)
+int CEXEBuild::do_add_file(const TCHAR *lgss, int attrib, int recurse, int *total_files, const TCHAR *name_override, int generatecode, IGrowBufPtr::size_type *data_handle, crc32_t *pcrc, const set<tstring>& excluded, const tstring& basedir, bool dir_created)
 {
   assert(!name_override || !recurse);
 
@@ -5171,7 +5175,7 @@ int CEXEBuild::do_add_file(const TCHAR *lgss, int attrib, int recurse, int *tota
       dir_created = true;
     }
 
-    if (add_file(dir, *files_itr, attrib, name_override, generatecode, data_handle) != PS_OK) {
+    if (add_file(dir, *files_itr, attrib, name_override, generatecode, data_handle, pcrc) != PS_OK) {
       return PS_ERROR;
     }
 
@@ -5209,7 +5213,7 @@ int CEXEBuild::do_add_file(const TCHAR *lgss, int attrib, int recurse, int *tota
     }
 
     const TCHAR *new_spec_c = new_spec.c_str();
-    int res = do_add_file(new_spec_c, attrib, 1, total_files, NULL, generatecode, NULL, excluded, new_dir, created);
+    int res = do_add_file(new_spec_c, attrib, 1, total_files, NULL, generatecode, NULL, NULL, excluded, new_dir, created);
     if (res != PS_OK) {
       return PS_ERROR;
     }
@@ -5227,7 +5231,7 @@ int CEXEBuild::do_add_file(const TCHAR *lgss, int attrib, int recurse, int *tota
   return PS_OK;
 }
 
-int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, const TCHAR *name_override, int generatecode, int *data_handle) {
+int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, const TCHAR *name_override, int generatecode, IGrowBufPtr::size_type *data_handle, crc32_t *pcrc) {
   tstring newfn_s = dir + PLATFORM_PATH_SEPARATOR_C + file;
   const TCHAR *newfn = newfn_s.c_str();
   const TCHAR *filename = file.c_str();
@@ -5328,7 +5332,10 @@ int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, con
   ent.offsets[7]=FIX_ENDIAN_INT32(crc);
 
   if (data_handle)
-    *data_handle=ent.offsets[2];
+    *data_handle=db_offset;
+
+  if (pcrc)
+    *pcrc = ent.offsets[7];
 
   {
     IGrowBufPtr::size_type s=getcurdbsize()-last_build_datablock_used;

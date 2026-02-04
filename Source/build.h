@@ -301,11 +301,11 @@ class CEXEBuild {
     TCHAR m_templinebuf[MAX_LINELENGTH]; // Buffer used by parseScript() & doCommand(), not recursion safe!
 
     int do_add_file(const TCHAR *lgss, int attrib, int recurse, int *total_files, const TCHAR 
-      *name_override=0, int generatecode=1, int *data_handle=0, 
+      *name_override=0, int generatecode=1, IGrowBufPtr::size_type *data_handle=0, crc32_t *pcrc=0,
       const std::set<tstring>& excluded=std::set<tstring>(), 
       const tstring& basedir=tstring(_T("")), bool dir_created=false);
     int add_file(const tstring& dir, const tstring& file, int attrib, const TCHAR 
-      *name_override, int generatecode, int *data_handle);
+      *name_override, int generatecode, IGrowBufPtr::size_type *data_handle, crc32_t *pcrc);
     int do_add_file_create_dir(const tstring& local_dir, const tstring& dir, int attrib=0);
 
     GrowBuf m_linebuild; // used for concatenating lines

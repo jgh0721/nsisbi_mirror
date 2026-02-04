@@ -25,6 +25,7 @@
 #include "Platform.h"
 #include "util.h"
 #include "ResourceEditor.h"
+#include "growbufptr.h"
 
 #include "dirreader.h"
 
@@ -205,28 +206,39 @@ void Plugins::GetExports(const tstring &pathToDll, bool pe64, bool displayInfo)
   }
 }
 
-int Plugins::GetDllDataHandle(bool uninst, const tstring& command) const
+IGrowBufPtr::size_type Plugins::GetDllDataHandle(bool uninst, const tstring& command) const
 {
   const tstring dllname = GetDllName(command);
   if (uninst)
-    return get_paired_value(m_dllname_to_unst_datahandle, dllname, -1);
+    return get_paired_value(m_dllname_to_unst_datahandle, dllname, (IGrowBufPtr::size_type)-1);
   else
-    return get_paired_value(m_dllname_to_inst_datahandle, dllname, -1);
+    return get_paired_value(m_dllname_to_inst_datahandle, dllname, (IGrowBufPtr::size_type)-1);
 }
 
-void Plugins::SetDllDataHandle(bool uninst, tstring&canoniccmd, int dataHandle)
+crc32_t Plugins::GetDllCRCValue(bool uninst, const tstring& command) const
+{
+  const tstring dllname = GetDllName(command);
+  if (uninst)
+    return get_paired_value(m_dllname_to_unst_crc, dllname, -1);
+  else
+    return get_paired_value(m_dllname_to_inst_crc, dllname, -1);
+}
+
+void Plugins::SetDllDataHandle(bool uninst, tstring&canoniccmd, IGrowBufPtr::size_type dataHandle, crc32_t crc)
 {
   const tstring dllname = GetDllName(canoniccmd);
   if (uninst)
-    m_dllname_to_unst_datahandle[dllname] = dataHandle;
+    m_dllname_to_unst_datahandle[dllname] = dataHandle,
+    m_dllname_to_unst_crc[dllname] = crc;
   else
-    m_dllname_to_inst_datahandle[dllname] = dataHandle;
+    m_dllname_to_inst_datahandle[dllname] = dataHandle,
+    m_dllname_to_inst_crc[dllname] = crc;
 }
 
 bool Plugins::DllHasDataHandle(const tstring& dllnamelowercase) const
 {
-  int h = GetDllDataHandle(false, dllnamelowercase);
-  if (-1 == h) h = GetDllDataHandle(true, dllnamelowercase);
+  IGrowBufPtr::size_type h = GetDllDataHandle(false, dllnamelowercase);
+  if (-1 == (intptr_t)h) h = GetDllDataHandle(true, dllnamelowercase);
   return -1 != h;
 }
 
