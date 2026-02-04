@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2018 Nullsoft and Contributors
+ * Copyright (C) 1999-2019 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -110,6 +110,7 @@ typedef enum {
   DW_PARSE_BADNUMBER = 7070,
   DW_PARSE_LNK_HK = 7075,
   DW_PARSE_SETEXOUTFILE_DEPRECATED = 7950,
+  DW_GENERIC_DEPRECATED = 7998,
   DW_PARSE_REGPATHPREFIX = 7999,
   DW_INSTFILESPAGE_NOT_USED = 8000, // reserved ..8019
   DW_COMP_FINAL = 8020, // reserved ..8059
@@ -447,6 +448,7 @@ class CEXEBuild {
     void print_warnings();
     void warninghelper(DIAGCODE dc, bool fl, const TCHAR *fmt, va_list args);
     DiagState diagstate;
+    bool changed_target;
 
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
     /** Are we defining a stub installer version?
@@ -519,7 +521,7 @@ class CEXEBuild {
      * a PS_ERROR.  If this function call is overwriting a set user string,
      * this will return a PS_WARNING.
      */
-    int SetInnerString(int id, TCHAR *str);
+    int SetInnerString(int id, const TCHAR *str);
 
     int GenerateLangTable(LanguageTable *lt, int num_lang_tables);
     int GenerateLangTables();
@@ -717,7 +719,9 @@ class CEXEBuild {
     manifest::exec_level manifest_exec_level;
     manifest::dpiaware manifest_dpiaware;
     tstring manifest_dpiawareness;
+    manifest::longpathaware manifest_lpaware;
     manifest::SupportedOSList manifest_sosl;
+    tstring manifest_maxversiontested;
 
     CResourceEditor *res_editor;
     void init_res_editor();

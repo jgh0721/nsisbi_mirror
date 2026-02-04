@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2018 Nullsoft and Contributors
+ * Copyright (C) 1999-2019 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -291,6 +291,7 @@ CEXEBuild::CEXEBuild(signed char pponly, bool warnaserror) :
   manifest_comctl = manifest::comctl_old;
   manifest_exec_level = manifest::exec_level_admin;
   manifest_dpiaware = manifest::dpiaware_notset;
+  manifest_lpaware = manifest::lpaware_notset;
   manifest_sosl.setdefault();
 
   enable_last_page_cancel=0;
@@ -424,6 +425,7 @@ void CEXEBuild::initialize(const TCHAR *makensis_path)
 
   tstring uninst = stubs_dir + PLATFORM_PATH_SEPARATOR_STR + _T("uninst");
   uninstaller_icon = load_icon_file(uninst.c_str());
+  changed_target = false;
 }
 
 
@@ -2424,14 +2426,21 @@ int CEXEBuild::SetManifest()
 {
   try {
     init_res_editor();
-    // This should stay ANSI
-    string manifest = manifest::generate((manifest::flags)manifest_flags, manifest_comctl, manifest_exec_level, manifest_dpiaware, manifest_dpiawareness.c_str(), manifest_sosl);
+    manifest::SPECIFICATION spec = { (manifest::flags) manifest_flags, manifest_dpiaware, manifest_dpiawareness.c_str(), manifest_lpaware, &manifest_sosl, manifest_maxversiontested.c_str() };
+    string manifest = manifest::generate(manifest_comctl, manifest_exec_level, spec);
 
     if (manifest == "")
       return PS_OK;
 
+    if (!build_unicode && manifest_lpaware >= manifest::lpaware_true)
+      throw std::runtime_error("Incompatible option");
+
+    // TODO: Ideally we should allow this but we must be sure that the manifest is custom and not a manifest from the stub
+    //if (res_editor->ResourceExists(MAKEINTRESOURCE(24), 1, CResourceEditor::ANYLANGID))
+    //  return PS_OK; // Allow user to completely override the manifest with PEAddResource
+
     // Saved directly as binary into the exe.
-    res_editor->UpdateResource(MAKEINTRESOURCE(24), 1, NSIS_DEFAULT_LANG, (LPBYTE) manifest.c_str(), (DWORD)manifest.length());
+    res_editor->UpdateResource(MAKEINTRESOURCE(24), 1, NSIS_DEFAULT_LANG, (LPBYTE) const_cast<char*>(manifest.c_str()), (DWORD) manifest.length());
   }
   catch (exception& err) {
     ERROR_MSG(_T("Error setting manifest: %") NPRIs _T("\n"), CtoTStrParam(err.what()));
@@ -2610,6 +2619,8 @@ int CEXEBuild::write_output(void)
   RET_UNLESS_OK( check_write_output_errors() );
 
   has_called_write_output=true;
+  if (!changed_target && !build_unicode)
+    warning(DW_GENERIC_DEPRECATED, _T("ANSI targets are deprecated"));
 
 #ifdef NSIS_CONFIG_PLUGIN_SUPPORT
   RET_UNLESS_OK( add_plugins_dir_initializer() );
@@ -2655,7 +2666,7 @@ int CEXEBuild::write_output(void)
     }
 
     // Set icon
-    set_icon(res_editor, IDI_ICON2, installer_icon, uninstaller_icon);
+    set_main_icon(res_editor, IDI_ICON2, installer_icon, uninstaller_icon);
 
     // Save all changes to the exe header
     close_res_editor();
@@ -3002,7 +3013,7 @@ int CEXEBuild::write_output(void)
 #endif
     if (build_compress_whole) {
       dbsizeu = dbsize;
-      INFO_MSG(_T("Install data:                          (%u bytes)\n"),(DWORD)dbsizeu); // dbsize==dbsizeu and is easy to print
+      INFO_MSG(_T("Install data:                          (%u bytes)\n"),(UINT32)dbsizeu); // dbsize==dbsizeu and is easy to print
     }
     else
     {
@@ -3036,7 +3047,7 @@ int CEXEBuild::write_output(void)
     {
       UINT future = (build_crcchk ? sizeof(crc32_t) : 0) + (uninstall_size > 0 ? uninstall_size_full : 0);
       IGrowBuf64::size_type maxsize = (~(IGrowBuf64::size_type)0) - (total_usize + future), totsizadd = dbsizeu < (UINT64)maxsize ? dbsize_s : maxsize;
-      total_usize += (DWORD)totsizadd; // Might not be accurate, it is more important to not overflow the additions coming up
+      total_usize += (UINT32)totsizadd; // Might not be accurate, it is more important to not overflow the additions coming up
 
       if (build_datablock.getlen())
       {
@@ -3048,7 +3059,7 @@ int CEXEBuild::write_output(void)
     {
       UINT future = (build_crcchk ? sizeof(crc32_t) + sizeof(XXH32_hash_t): 0) + (uninstall_size > 0 ? uninstall_size_full : 0);
       IGrowBuf64::size_type maxsize = (~(IGrowBuf64::size_type)0) - (total_usize + future), totsizadd = dbsize_su < (UINT64)maxsize ? dbsize_su : maxsize;
-      total_usize += (DWORD)totsizadd; // Might not be accurate, it is more important to not overflow the additions coming up
+      total_usize += (UINT32)totsizadd; // Might not be accurate, it is more important to not overflow the additions coming up
 
       if (build_datablock.getlen())
       {
@@ -3061,7 +3072,7 @@ int CEXEBuild::write_output(void)
     {
       UINT future = (build_crcchk ? sizeof(int) : 0) + (uninstall_size > 0 ? uninstall_size_full : 0);
       IGrowBuf64::size_type maxsize = (~(IGrowBuf64::size_type)0) - (total_usize + future), totsizadd = dbsizeu < (UINT64)maxsize ? dbsizeu : maxsize;
-      total_usize += (DWORD)totsizadd; // Might not be accurate, it is more important to not overflow the additions coming up
+      total_usize += (UINT32)totsizadd; // Might not be accurate, it is more important to not overflow the additions coming up
     }
   }
 
@@ -3183,11 +3194,11 @@ int CEXEBuild::write_output(void)
 
     UINT64 fend = fp.Ftell64();
 
-    fh.length_of_all_following_data=(DWORD)(fend-fd_start+(build_crcchk?sizeof(crc32_t):0));
+    fh.length_of_all_following_data=(UINT32)(fend-fd_start+(build_crcchk?sizeof(crc32_t):0));
     INFO_MSG(
       _T("%10u / %u bytes\n"),
-      (DWORD)(fend - fd_start),
-      (DWORD)((UINT64)(data_block_size_before_uninst + fh.length_of_header + sizeof(firstheader) + uninstall_size_full))
+      (UINT32)(fend - fd_start),
+      (UINT32)((UINT64)(data_block_size_before_uninst + fh.length_of_header + sizeof(firstheader) + uninstall_size_full))
     );
 
     fp.Fseek(fd_start,SEEK_SET);
@@ -3257,7 +3268,7 @@ int CEXEBuild::write_output(void)
     UINT pc=(UINT)(((UINT64)fileend*1000)/(total_usize));
     INFO_MSG(_T("Totals:\n"));
     INFO_MSG(_T("Exe size:                 %10u / %u bytes (%u.%u%%)\n"),
-      (DWORD)fileend,(DWORD)total_usize,pc/10,pc%10);
+      (UINT32)fileend,(UINT32)total_usize,pc/10,pc%10);
 
     FriendlySize us(total_usize_ex, GFSF_BYTESIFPOSSIBLE); // uncompressed installer size
     FriendlySize cs(fp_ex.Ftell64(), GFSF_BYTESIFPOSSIBLE | (us.UInt()==total_usize_ex ? GFSF_HIDEBYTESCALE : 0)); // compressed installer size
@@ -3271,9 +3282,9 @@ int CEXEBuild::write_output(void)
 #endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   {
     UINT64 fileend = fp.Ftell64();
-    UINT pc=(UINT)(((UINT64)fileend*1000)/(total_usize));
+    UINT32 pc=(UINT)(((UINT64)fileend*1000)/(total_usize));
     INFO_MSG(_T("Total size:               %10u / %u bytes (%u.%u%%)\n"),
-      (DWORD)fileend,(DWORD)total_usize,pc/10,pc%10);
+      (UINT32)fileend,(UINT32)total_usize,pc/10,pc%10);
   }
   fp.Fclose();
   RET_UNLESS_OK(run_postbuild_cmds(postbuild_cmds, build_output_filename, _T("Finalize")));
@@ -4240,6 +4251,7 @@ int CEXEBuild::change_target_architecture(TARGETTYPE tt)
 #ifdef NSIS_CONFIG_PLUGIN_SUPPORT
   if (PS_OK == ec) ec = initialize_default_plugins(true);
 #endif
+  changed_target = true;
   return ec;
 }
 
@@ -4353,22 +4365,24 @@ int CEXEBuild::run_postbuild_cmds(const postbuild_cmd *cmds, const TCHAR *templa
 {
   for (const postbuild_cmd *cmd = cmds; cmd; cmd = cmd->next)
   {
-    const TCHAR *cmdstr = cmd->cmd;
-    TCHAR *arg = _tcsstr(const_cast<TCHAR*>(cmdstr), _T("%1")), *cmdstrbuf = NULL;
-    if (arg) // If found, replace %1 with templatearg_pc1
+    const TCHAR *cmdstr = cmd->cmd, *searchstart = cmdstr;
+    TCHAR *arg, *cmdstrbuf = NULL, *tmpbuf;
+    for (; (arg = _tcsstr(const_cast<TCHAR*>(searchstart), _T("%1")));) // While found, replace %1 with templatearg_pc1
     {
       const size_t cchtpc1 = _tcslen(templatearg_pc1);
-      cmdstrbuf = (TCHAR*) malloc((_tcslen(cmdstr) + cchtpc1 + 1) * sizeof(TCHAR));
-      if (!cmdstrbuf)
+      tmpbuf = (TCHAR*) malloc((_tcslen(cmdstr) + cchtpc1 + !0) * sizeof(TCHAR));
+      if (!tmpbuf)
       {
         ERROR_MSG(_T("Error: Can't allocate memory for %") NPRIs _T(" command\n"), commandname);
         return PS_ERROR;
       }
-      arg -= ((UINT_PTR)cmdstr)/sizeof(TCHAR), arg += ((UINT_PTR)cmdstrbuf)/sizeof(TCHAR);
-      _tcscpy(cmdstrbuf, cmdstr), cmdstr = cmdstrbuf;
-      memmove(arg+cchtpc1, arg+2, (_tcslen(arg+2)+1)*sizeof(TCHAR));
-      memmove(arg, templatearg_pc1, cchtpc1*sizeof(TCHAR));
-      //BUGBUG: Should we call PathConvertWinToPosix on templatearg_pc1?
+      arg -= ((UINT_PTR)cmdstr)/sizeof(TCHAR), arg += ((UINT_PTR)tmpbuf)/sizeof(TCHAR);
+      _tcscpy(tmpbuf, cmdstr);
+      free(cmdstrbuf);
+      memmove(arg + cchtpc1, arg + 2, (_tcslen(arg + 2) + !0) * sizeof(TCHAR));
+      memmove(arg, templatearg_pc1, cchtpc1 * sizeof(TCHAR));
+      // BUGBUG: Should we call PathConvertWinToPosix on templatearg_pc1?
+      cmdstr = cmdstrbuf = tmpbuf, searchstart = arg + cchtpc1;
     }
     SCRIPT_MSG(_T("\n%") NPRIs _T(" command: %") NPRIs _T("\n"), commandname, cmdstr);
     int ret = sane_system(cmdstr);
