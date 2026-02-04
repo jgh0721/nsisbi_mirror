@@ -590,7 +590,7 @@ static int NSISCALL ExecuteEntry(entry *entry_)
           g_exec_flags.status_update--;
         }
 
-        log_printf3(_T("File: wrote %d to \"%s\""),ret,buf0);
+        log_printf3(_T("File: wrote %I64 to \"%s\""),ret,buf0);
 
         if (parm4 != 0xffffffff || parm5 != 0xffffffff)
           SetFileTime(hOut,(FILETIME*)(lent.offsets+4),NULL,(FILETIME*)(lent.offsets+4));
@@ -1681,7 +1681,7 @@ static int NSISCALL ExecuteEntry(entry *entry_)
           }
           CloseHandle(hFile);
         }
-        log_printf3(_T("created uninstaller: %d, \"%s\""),ret,buf1);
+        log_printf3(_T("created uninstaller: %I64, \"%s\""),ret,buf1);
         {
           int str = LANG_CREATEDUNINST;
           if (ret < 0)

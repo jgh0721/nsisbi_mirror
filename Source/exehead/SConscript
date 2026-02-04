@@ -10,6 +10,7 @@ files = Split("""
 	#Source/crc32.c
 	#Source/mtw/mtwjob.c
 	#Source/mtw/mtwdecompress.c
+	#Source/mtw/mtwthreadcondition.c
 	#Source/mtw/mtwthreads.c
 """)
 

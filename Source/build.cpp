@@ -949,7 +949,7 @@ DB_OFFSET CEXEBuild::add_db_data(IMMap *mmap, crc32_t *ex_crc) // returns offset
     while (avail_in > 0)
     {
       int in_len = (int)min((FIRST_INT_TYPE)this->build_filebuflen, avail_in);
-      int out_len = (int)min((FIRST_INT_TYPE)this->build_filebuflen, avail_out);
+      int out_len = (int)min((FIRST_INT_TYPE)MTW_BLOCK_BUF_SIZE, avail_out);
       unsigned char *out = (unsigned char*)db->get(st + FIRST_INT_SIZEOF + bufferlen - avail_out, out_len);
 
       compressor->SetNextIn((char*) mmap->get(length - avail_in, in_len), in_len);

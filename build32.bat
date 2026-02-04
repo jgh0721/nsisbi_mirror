@@ -1,1 +1,1 @@
-scons PREFIX="C:\NSIS\nsis-binary-7405-1" install ZLIB_W32="C:\NSIS\zlib128-dll-win32"
+scons PREFIX="C:\NSIS\nsis-binary-7405-2" install ZLIB_W32="C:\NSIS\zlib128-dll-win32"

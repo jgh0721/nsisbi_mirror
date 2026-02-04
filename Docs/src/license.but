@@ -18,7 +18,7 @@ More detailed copyright information can be found in the individual source code f
 
 \b The lz4 compression module for NSIS is licensed under the BSD 2-Clause license.
 
-\b The 2 files under Source/mtw/: mtwthreads.h and mtwthreads.c are licensed under the BSD 2-Clause license, except for the 'condition' code which was taken from TinyCThread and licensed under the zlib/libpng license.
+\b The 2 files under Source/mtw/: mtwthreads.h and mtwthreads.c are licensed under the BSD 2-Clause license.
 
 \H{zlib-license} zlib/libpng license
 

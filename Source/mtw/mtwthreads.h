@@ -20,7 +20,7 @@
  * 
  * Modifications - 2021-2023 Jason Ross (JasonFriday13)
  * 
- * Licence details can be found in the file COPYING.
+ * Licenced under the BSD 2-Clause license.
  * 
  * This software is provided 'as-is', without any express or implied
  * warranty.
@@ -44,29 +44,7 @@ extern "C" {
 #define MT_MUTEX_LOCK(a)             EnterCriticalSection((a))
 #define MT_MUTEX_UNLOCK(a)           LeaveCriticalSection((a))
 
-// Condition variable
-/* 
- * This condition code was taken from TinyCThread.
- *
- * Copyright (c) 2012 Marcus Geelnard
- * Copyright (c) 2013-2016 Evan Nemerson
- *
- * zlib/libpng license.
- *
- * Modifications - 2023 JasonFriday13 to emulate 'CONDITION_VARIABLE' properly
- */
-
-typedef struct {
-  HANDLE mEvents[2];                  /* Signal and broadcast event HANDLEs. */
-  unsigned int mWaitersCount;         /* Count of the number of waiters. */
-  CRITICAL_SECTION mWaitersCountLock; /* Serialize access to mWaitersCount. */
-} MT_CONDITION_T;
-
-int mt_condition_init(MT_CONDITION_T *cond);
-void mt_condition_destroy(MT_CONDITION_T *cond);
-int mt_condition_wait(MT_CONDITION_T *cond, MT_MUTEX_T *mtx);
-int mt_condition_signal(MT_CONDITION_T *cond);
-int mt_condition_broadcast(MT_CONDITION_T *cond);
+#include "mtwthreadcondition.h"
 
 #define MT_CONDITION_INIT(a, b)      mt_condition_init((a))
 #define MT_CONDITION_DESTROY(a)      mt_condition_destroy((a))

@@ -58,6 +58,7 @@ lzma_files = Split("""
 
 mtw_files = Split("""
     mtw/mtwjob.c
+    mtw/mtwthreadcondition.c
     mtw/mtwthreads.c
     mtw/mtwcompress.cpp
 """)
