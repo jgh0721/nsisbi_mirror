@@ -2851,8 +2851,8 @@ retry_output:
 #ifdef NSIS_CONFIG_SILENT_SUPPORT
   if (build_header.flags&(CH_FLAGS_SILENT|CH_FLAGS_SILENT_LOG)) fh.flags |= FH_FLAGS_SILENT;
 #endif
-  fh.flags |= FH_FLAGS_LONG_DB_OFFSET;
-  fh.flags |= FH_FLAGS_LARGE_FILE_SOURCE;
+  fh.flags |= FH_FLAGS_LARGE_DATABLOCK_OFFSET;
+  fh.flags |= FH_FLAGS_LARGE_FILE_OFFSET;
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   fh.flags |= FH_FLAGS_EXTERNAL_FILE_SUPPORT;
 #endif
@@ -3106,7 +3106,8 @@ retry_output:
 
     if (build_compress_whole) {
       dbsizeu = dbsize;
-      INFO_MSG(_T("Install data:                          (%u bytes)\n"),(UINT32)dbsize); // dbsize==dbsizeu and is easy to print
+      FriendlySize us(dbsizeu, GFSF_BYTESIFPOSSIBLE);
+      INFO_MSG(_T("Install data:                          (%u%") NPRIs _T(")\n"), us.UInt(), us.Scale());
     }
     else {
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
@@ -3128,7 +3129,10 @@ retry_output:
       FriendlySize us(dbsizeu, GFSF_BYTESIFPOSSIBLE); // uncompressed installer size
       FriendlySize cs(dbsize, GFSF_BYTESIFPOSSIBLE | (us.UInt()==(dbsizeu <= (UINT32)0xffffffff ? (UINT32)dbsizeu : 0) ? GFSF_HIDEBYTESCALE : 0)); // compressed installer size
       INFO_MSG(_T("Install data:             %10u%") NPRIs _T(" / %u%") NPRIs _T("\n"),
-        cs.UInt(),(!_tcsicmp(cs.Scale(),us.Scale())?_T(""):cs.Scale()),us.UInt(),us.Scale()); // "123 / 456 bytes" or "123 KiB / 456 MiB"
+        cs.UInt(),
+        !_tcsicmp(cs.Scale(), us.Scale()) ? _T("") : cs.Scale(),
+        us.UInt(),
+        us.Scale()); // "123 / 456 bytes" or "123 KiB / 456 MiB"
     }
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
     if (!build_compress_whole)
@@ -3189,7 +3193,7 @@ retry_output:
   }
 
   if (build_compress_whole) {
-    INFO_MSG(_T("Compressed data:          "));
+    INFO_MSG(_T("Compressed data:    "));
   }
 
   if (build_datablock.getlen())
@@ -3206,7 +3210,7 @@ retry_output:
       {
         if (deflateToFile(fp.GetHandle(),dbptr,l))
           return PS_ERROR;
-          
+
         if (fp.Ftell64() > (UINT32)(NSIS_MAX_EXEFILESIZE - (build_crcchk?sizeof(crc32_t)*2:0)))
         {
           ERROR_MSG(_T("\nError: can't continue, output file bigger than current exe limit (%u bytes).\n"), NSIS_MAX_EXEFILESIZE);
@@ -3275,12 +3279,25 @@ retry_output:
     compressor->End();
 
     UINT64 fend = fp.Ftell64();
+    if (fend > (UINT32)(NSIS_MAX_EXEFILESIZE - (build_crcchk?sizeof(crc32_t)*2:0)))
+    {
+      ERROR_MSG(_T("\nError: can't continue, output file bigger than current exe limit (%u bytes).\n"), NSIS_MAX_EXEFILESIZE);
+      return PS_ERROR;
+    }
+    DB_OFFSET usize;
+    usize.quad_part = build_datablock.getlen();
+    fh.datablock_lowpart = FIX_ENDIAN_INT32(usize.low_part);
+    fh.datablock_highpart = FIX_ENDIAN_INT32(usize.high_part);
 
     fh.length_of_all_following_data=(UINT32)(fend-fd_start+(build_crcchk?sizeof(crc32_t)*2:0));
+    FriendlySize us((UINT64)(data_block_size_before_uninst + fh.length_of_header + sizeof(firstheader) + uninstall_size_full), GFSF_BYTESIFPOSSIBLE);
     INFO_MSG(
-      _T("%10u / %u bytes\n"),
+      _T("%") NPRIs _T("%10u%") NPRIs _T(" / %u%") NPRIs _T("\n"),
+      !_tcsicmp(us.Scale(), _T(" bytes")) ? _T("      ") : _T(""),
       (UINT32)(fend - fd_start),
-      (UINT32)((UINT64)(data_block_size_before_uninst + fh.length_of_header + sizeof(firstheader) + uninstall_size_full))
+      !_tcsicmp(us.Scale(), _T(" bytes")) ? _T("") : _T(" bytes"),
+      us.UInt(),
+      us.Scale()
     );
 
     fp.Fseek64(fd_start,SEEK_SET);
@@ -3338,7 +3355,10 @@ retry_output:
     FriendlySize cs_ex(fp_ex.Ftell64(), GFSF_BYTESIFPOSSIBLE | (us_ex.UInt()==(total_usize_ex <= 0xffffffff ? (UINT32)total_usize_ex : 0) ? GFSF_HIDEBYTESCALE : 0)); // compressed installer size
 
     INFO_MSG(_T("Bin size:         %18u%") NPRIs _T(" / %u%") NPRIs _T("\n"),
-      cs_ex.UInt(),(!_tcsicmp(cs_ex.Scale(),us_ex.Scale())?_T(""):cs_ex.Scale()),us_ex.UInt(),us_ex.Scale());
+      cs_ex.UInt(),
+      !_tcsicmp(cs_ex.Scale(), us_ex.Scale()) ? _T("") : cs_ex.Scale(),
+      us_ex.UInt(),
+      us_ex.Scale());
 
     fp_ex.Fclose();
   }
@@ -3508,8 +3528,8 @@ int CEXEBuild::uninstall_generate()
 #ifdef NSIS_CONFIG_SILENT_SUPPORT
     if (build_uninst.flags&(CH_FLAGS_SILENT|CH_FLAGS_SILENT_LOG)) fh.flags |= FH_FLAGS_SILENT;
 #endif
-    fh.flags |= FH_FLAGS_LONG_DB_OFFSET;
-    fh.flags |= FH_FLAGS_LARGE_FILE_SOURCE;
+    fh.flags |= FH_FLAGS_LARGE_DATABLOCK_OFFSET;
+    fh.flags |= FH_FLAGS_LARGE_FILE_OFFSET;
     fh.siginfo=FH_SIG;
 
     DB_OFFSET off;

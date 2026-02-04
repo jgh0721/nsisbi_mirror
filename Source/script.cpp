@@ -2473,11 +2473,14 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
         {
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
           if (build_external_file <= OFM_AUTO)
-            warning_fl(DW_COMP_WHOLE_IGNORE, _T("SetCompressor: ignoring /SOLID flag due to OutFileMode auto"));
+          {
+            build_external_file = OFM_AIO;
+            build_compress_whole = true;
+          }
           else if (build_external_file == OFM_DATA)
-            warning_fl(DW_COMP_WHOLE_IGNORE, _T("SetCompressor: ignoring /SOLID flag due to OutFileMode data"));
+            warning_fl(DW_COMP_WHOLE_IGNORE, _T("SetCompressor: ignoring /SOLID flag due to OutFileMode data (hint: call 'OutFileMode aio' before calling SetCompressor to use solid compression)"));
           else if (build_external_file == OFM_STUB)
-            warning_fl(DW_COMP_WHOLE_IGNORE, _T("SetCompressor: ignoring /SOLID flag due to OutFileMode stub"));
+            warning_fl(DW_COMP_WHOLE_IGNORE, _T("SetCompressor: ignoring /SOLID flag due to OutFileMode stub (hint: call 'OutFileMode aio' before calling SetCompressor to use solid compression)"));
           else
 #endif
           {
@@ -5573,9 +5576,12 @@ int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, con
     if (s != filesize)
     {
       FriendlySize us(filesize, GFSF_BYTESIFPOSSIBLE); // uncompressed installer size
-      FriendlySize cs(s, GFSF_BYTESIFPOSSIBLE | (us.UInt()==(filesize <= 0xffffffff ? (UINT32)filesize : 0) ? GFSF_HIDEBYTESCALE : 0)); // compressed installer size
+      FriendlySize cs(s, GFSF_BYTESIFPOSSIBLE);        // compressed installer size
       SCRIPT_MSG(_T(" %u%") NPRIs _T(" / %u%") NPRIs _T("\n"),
-        cs.UInt(),(!_tcsicmp(cs.Scale(),us.Scale())?_T(""):cs.Scale()),us.UInt(),us.Scale());
+        cs.UInt(),
+        !_tcsicmp(cs.Scale(),us.Scale()) ? _T("") : cs.Scale(),
+        us.UInt(),
+        us.Scale());
     }
     else
     {

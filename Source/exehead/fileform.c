@@ -56,25 +56,37 @@ HANDLE g_dbex_hFile=INVALID_HANDLE_VALUE;
 
 #if defined(NSIS_CONFIG_COMPRESSION_SUPPORT) && defined(NSIS_COMPRESS_WHOLE)
 HANDLE dbd_hFile=INVALID_HANDLE_VALUE;
-static INT64 dbd_size;
-static UINT32 dbd_pos, dbd_srcpos, dbd_fulllen;
+static INT64 dbd_size, dbd_pos;
+static UINT32 dbd_srcpos, dbd_fulllen;
+static int NSISCALL __ensuredata(INT64 amount);
 #endif//NSIS_COMPRESS_WHOLE
 
-static UINT32 m_length;
-static UINT32 m_pos;
+static UINT64 m_length;
+static UINT64 m_pos;
 
-#define _calc_percent() (MulDiv(min(m_pos>>1,m_length>>1),100,m_length>>1))
-#ifdef NSIS_COMPRESS_WHOLE
-static int NSISCALL calc_percent()
+static int calc_percent()
 {
-  return _calc_percent();
+  UINT32 this_pos, this_len;
+  ULARGE_INTEGER file_pos, file_len;
+
+  file_len.QuadPart = m_length;
+  file_pos.QuadPart = m_pos;
+
+  if (file_len.HighPart)
+  { 
+    // 16MiB chunks, which gives a 64PiB display limit. Should be big enough for now :).
+    this_len = (UINT32)(file_len.HighPart << 8);
+    this_len |= (UINT32)(file_len.LowPart >> 24);
+    this_pos = (UINT32)(file_pos.HighPart << 8);
+    this_pos |= (UINT32)(file_pos.LowPart >> 24);
+  }
+  else
+  {
+    this_len = file_len.LowPart;
+    this_pos = file_pos.LowPart;
+  }
+  return MulDiv(min(this_pos>>1,this_len>>1),100,this_len>>1);
 }
-#else
-static int NSISCALL calc_percent()
-{
-  return MulDiv(min(m_pos>>1,m_length>>1),100,m_length>>1);
-}
-#endif
 
 #ifdef NSIS_CONFIG_VISIBLE_SUPPORT
 #if defined(NSIS_CONFIG_CRC_SUPPORT) || defined(NSIS_COMPRESS_WHOLE)
@@ -166,11 +178,7 @@ const TCHAR * NSISCALL loadHeaders(int cl_flags)
   HANDLE db_hFile;
 
 #ifdef C_ASSERT
-#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 {C_ASSERT(sizeof(firstheader) == sizeof(int) * 9);}
-#else
-{C_ASSERT(sizeof(firstheader) == sizeof(int) * 7);}
-#endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 {C_ASSERT(sizeof(struct block_header) == sizeof(UINT_PTR) + sizeof(int));}
 {C_ASSERT(LASIF_FITCTLW >> LASIS_FITCTLW == 1);}
 {C_ASSERT(LASIF_LR_LOADFROMFILE == LR_LOADFROMFILE);}
@@ -193,7 +201,7 @@ const TCHAR * NSISCALL loadHeaders(int cl_flags)
   mystrcpy(state_exe_directory, state_exe_path);
   mystrcpy(state_exe_file, trimslashtoend(state_exe_directory));
 
-  left = m_length = GetFileSize(db_hFile,NULL);
+  m_length = left = GetFileSize(db_hFile,NULL);
   while (left > 0)
   {
     static char temp[32768];
@@ -217,7 +225,7 @@ const TCHAR * NSISCALL loadHeaders(int cl_flags)
            h.nsinst[0] == FH_INT1
          )
       {
-        g_filehdrsize = m_pos;
+        g_filehdrsize = (UINT32)m_pos;
 
 #if defined(NSIS_CONFIG_CRC_SUPPORT) || defined(NSIS_CONFIG_SILENT_SUPPORT)
         cl_flags |= h.flags;
@@ -370,12 +378,24 @@ const TCHAR * NSISCALL loadHeaders(int cl_flags)
   }
 
 #ifdef NSIS_COMPRESS_WHOLE
-  header->blocks[NB_DATA].offset = dbd_pos;
+  header->blocks[NB_DATA].offset = (UINT_PTR)dbd_pos;
 #else
   header->blocks[NB_DATA].offset = (UINT_PTR)((UINT64)SetFilePointer64(db_hFile, 0, FILE_CURRENT));
 #endif
 
   mini_memcpy(&g_blocks, &header->blocks, sizeof(g_blocks));
+  
+#ifdef NSIS_COMPRESS_WHOLE
+  {
+    // Since we are multithreaded now, might as well decompress everything up front
+    LARGE_INTEGER off;
+    off.LowPart = h.datablock_lowpart;
+    off.HighPart = h.datablock_highpart;
+    dbd_pos = 0;
+    SetFilePointer64(dbd_hFile,dbd_pos,FILE_BEGIN);
+    __ensuredata(off.QuadPart);
+  }
+#endif
 
   return 0;
 }
@@ -421,8 +441,8 @@ void mySetFilePointer(INT64 offset, int exehead_only)
 // Decompress data.
 FIRST_INT_TYPE NSISCALL _dodecomp(int exehead_only, INT64 offset, HANDLE hFileOut, unsigned char *outbuf, int outbuflen, crc32_t ex_crc)
 {
-  static char inbuffer[IBUFSIZE+OBUFSIZE];
-  char *outbuffer;
+  static unsigned char inbuffer[IBUFSIZE+OBUFSIZE];
+  unsigned char *outbuffer;
   int outbuffer_len=outbuf?outbuflen:OBUFSIZE;
   FIRST_INT_TYPE retval=0;
   FIRST_INT_TYPE input_len,input_len_orig;
@@ -430,7 +450,7 @@ FIRST_INT_TYPE NSISCALL _dodecomp(int exehead_only, INT64 offset, HANDLE hFileOu
   crc32_t crc = 0;
 #endif
 
-  outbuffer = outbuf?(char*)outbuf:(inbuffer+IBUFSIZE);
+  outbuffer = outbuf?outbuf:(inbuffer+IBUFSIZE);
 
   mySetFilePointer(offset, exehead_only);
   if (!myReadFileData((LPVOID)&input_len_orig, FIRST_INT_SIZEOF, exehead_only)) return -3;
@@ -453,9 +473,9 @@ FIRST_INT_TYPE NSISCALL _dodecomp(int exehead_only, INT64 offset, HANDLE hFileOu
 
       if (!myReadFileData((LPVOID)inbuffer,l,exehead_only)) return -3;
 #ifdef NSIS_CONFIG_CRC_SUPPORT
-      if (g_do_crc) crc = CRC32(crc, (unsigned char*)inbuffer, l);
+      if (g_do_crc) crc = CRC32(crc, inbuffer, l);
 #endif
-      g_inflate_stream.next_in = (unsigned char*) inbuffer;
+      g_inflate_stream.next_in = inbuffer;
       g_inflate_stream.avail_in = l;
       input_len-=l;
 
@@ -463,40 +483,21 @@ FIRST_INT_TYPE NSISCALL _dodecomp(int exehead_only, INT64 offset, HANDLE hFileOu
       {
         int u;
 
-        g_inflate_stream.next_out = (unsigned char*) outbuffer;
+        g_inflate_stream.next_out = outbuffer;
         g_inflate_stream.avail_out = (unsigned int)outbuffer_len;
 
         err=inflate(&g_inflate_stream);
 
         if (err<0) return -4;
 
-        u=BUGBUG64TRUNCATE(int, (size_t)((char*)g_inflate_stream.next_out - outbuffer));
+        u=BUGBUG64TRUNCATE(int, g_inflate_stream.next_out - outbuffer);
 
         tc=GetTickCount();
         if (g_exec_flags.status_update & 1 && (tc - ltc > 200 || !input_len))
         {
-          int ret;
-          UINT32 this_pos, this_len;
-          ULARGE_INTEGER file_pos, file_len;
-          
-          file_len.QuadPart = input_len_total;
-          file_pos.QuadPart = input_len_total - input_len;
-              
-          if (file_len.HighPart)
-          { 
-            // 16MB chunks, which gives a 64PB limit. Should be big enough for now :).
-            this_len = (UINT32)(file_len.HighPart << 8);
-            this_len |= (UINT32)(file_len.LowPart >> 24);
-            this_pos = (UINT32)(file_pos.HighPart << 8);
-            this_pos |= (UINT32)(file_pos.LowPart >> 24);
-          }
-          else
-          {
-            this_len = file_len.LowPart;
-            this_pos = file_pos.LowPart;
-          }
-          ret = MulDiv(min(this_pos>>1,this_len>>1),100,this_len>>1);
-          wsprintf(progress, _T("... %d%%"), ret);
+          m_length = input_len_total;
+          m_pos = input_len_total - input_len;
+          wsprintf(progress, _T("... %d%%"), calc_percent());
           update_status_text(0, progress);
           ltc=tc;
         }
@@ -514,7 +515,7 @@ FIRST_INT_TYPE NSISCALL _dodecomp(int exehead_only, INT64 offset, HANDLE hFileOu
         {
           retval+=u;
           outbuffer_len-=u;
-          outbuffer=(char*)g_inflate_stream.next_out;
+          outbuffer=g_inflate_stream.next_out;
         }
         if (err==Z_STREAM_END)
         {
@@ -540,7 +541,7 @@ FIRST_INT_TYPE NSISCALL _dodecomp(int exehead_only, INT64 offset, HANDLE hFileOu
         DWORD l=(DWORD)min(input_len,(FIRST_INT_TYPE)outbuffer_len);
         if (!myReadFileData((LPVOID)inbuffer,l,exehead_only)) return -3;
 #ifdef NSIS_CONFIG_CRC_SUPPORT
-        if (g_do_crc) crc = CRC32(crc, (unsigned char*)inbuffer, l);
+        if (g_do_crc) crc = CRC32(crc, inbuffer, l);
 #endif
         if (!myWriteFile(hFileOut,inbuffer,l)) return -2;
         retval+=l;
@@ -568,10 +569,10 @@ FIRST_INT_TYPE NSISCALL _dodecomp(int exehead_only, INT64 offset, HANDLE hFileOu
 }
 #else//NSIS_COMPRESS_WHOLE
 
-static char _inbuffer[IBUFSIZE];
-static char _outbuffer[OBUFSIZE];
-extern UINT32 m_length;
-extern UINT32 m_pos;
+static unsigned char _inbuffer[IBUFSIZE];
+static unsigned char _outbuffer[OBUFSIZE];
+extern UINT64 m_length;
+extern UINT64 m_pos;
 extern INT_PTR CALLBACK verProc(HWND, UINT, WPARAM, LPARAM);
 extern INT_PTR CALLBACK DialogProc(HWND, UINT, WPARAM, LPARAM);
 static int NSISCALL __ensuredata(INT64 amount)
@@ -584,7 +585,7 @@ static int NSISCALL __ensuredata(INT64 amount)
   {
     SetSelfFilePointer64(dbd_srcpos);
     SetFilePointer64(dbd_hFile,dbd_size,FILE_BEGIN);
-    m_length=(UINT32)needed;
+    m_length=needed;
     m_pos=0;
     for (;;)
     {
@@ -592,7 +593,7 @@ static int NSISCALL __ensuredata(INT64 amount)
       UINT32 l=min(IBUFSIZE,dbd_fulllen-dbd_srcpos);
       if (!ReadSelfFile((LPVOID)_inbuffer,l)) return -1;
       dbd_srcpos+=l;
-      g_inflate_stream.next_in=(unsigned char*)_inbuffer;
+      g_inflate_stream.next_in=_inbuffer;
       g_inflate_stream.avail_in=l;
       do
       {
@@ -603,19 +604,19 @@ static int NSISCALL __ensuredata(INT64 amount)
           if (!g_exec_flags.silent)
 #endif
           {
-            m_pos=m_length-(UINT32)(amount-(dbd_size-dbd_pos));
+            m_pos=m_length-(amount-(dbd_size-dbd_pos));
 
             handle_ver_dlg(FALSE);
           }
 #endif//NSIS_CONFIG_VISIBLE_SUPPORT
-        g_inflate_stream.next_out=(unsigned char*)_outbuffer;
+        g_inflate_stream.next_out=_outbuffer;
         g_inflate_stream.avail_out=OBUFSIZE;
         err=inflate(&g_inflate_stream);
         if (err<0)
         {
           return -3;
         }
-        r=BUGBUG64TRUNCATE(DWORD,(UINT_PTR)g_inflate_stream.next_out)-BUGBUG64TRUNCATE(DWORD,(UINT_PTR)_outbuffer);
+        r=BUGBUG64TRUNCATE(DWORD,g_inflate_stream.next_out-_outbuffer);
         if (r)
         {
           if (!myWriteFile(dbd_hFile,_outbuffer,r))
@@ -647,12 +648,11 @@ FIRST_INT_TYPE NSISCALL _dodecomp(int exehead_only, INT64 offset, HANDLE hFileOu
   FIRST_INT_TYPE retval;
   if (offset>=0)
   {
-    UINT_PTR datofs=(UINT_PTR)(g_blocks[NB_DATA].offset+(UINT64)offset);
 #if (NSIS_MAX_EXEDATASIZE+0) > 0x7fffffffUL
 #error "SetFilePointer is documented to only support signed 32-bit offsets in lDistanceToMove"
 #endif
-    dbd_pos=(UINT32)datofs;
-    SetFilePointer64(dbd_hFile,datofs,FILE_BEGIN);
+    dbd_pos=(INT64)g_blocks[NB_DATA].offset+offset;
+    SetFilePointer64(dbd_hFile,dbd_pos,FILE_BEGIN);
   }
   retval=__ensuredata(FIRST_INT_SIZEOF);
   if (retval<0) return retval;
@@ -671,7 +671,7 @@ FIRST_INT_TYPE NSISCALL _dodecomp(int exehead_only, INT64 offset, HANDLE hFileOu
       DWORD l=(DWORD)min(input_len,(FIRST_INT_TYPE)IBUFSIZE);
       if (!myReadFile(dbd_hFile,(LPVOID)_inbuffer,r=l)) return -3;
 #ifdef NSIS_CONFIG_CRC_SUPPORT
-      if (g_do_crc) crc = CRC32(crc, (unsigned char*)_inbuffer, r);
+      if (g_do_crc) crc = CRC32(crc, _inbuffer, r);
 #endif
       if (!myWriteFile(hFileOut,_inbuffer,r)) return -2;
       retval+=r;

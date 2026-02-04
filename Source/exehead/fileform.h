@@ -240,8 +240,8 @@ enum
 #  define FH_FLAGS_NO_CRC 4
 #  define FH_FLAGS_FORCE_CRC 8
 #endif
-#define FH_FLAGS_LONG_DB_OFFSET 16
-#define FH_FLAGS_LARGE_FILE_SOURCE 32
+#define FH_FLAGS_LARGE_DATABLOCK_OFFSET 16
+#define FH_FLAGS_LARGE_FILE_OFFSET 32
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 #  define FH_FLAGS_EXTERNAL_FILE_SUPPORT 64
 #  define FH_FLAGS_HAS_EXTERNAL_FILE 128
@@ -268,12 +268,10 @@ typedef struct
   // this specifies the length of all the data (including the firstheader and CRC)
   int length_of_all_following_data;
 
-#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   // this specifies the length of the datablock
   // nsisbi versions before 3.04.1 stored the external flag in the top bit of the high part
   int datablock_lowpart;
   int datablock_highpart;
-#endif
 } firstheader;
 
 // Flags for common_header.flags

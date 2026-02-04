@@ -31,10 +31,8 @@ void firstheader_writer::write(const firstheader *data)
   m_sink->write_int_array(data->nsinst, 3);
   m_sink->write_int(data->length_of_header);
   m_sink->write_int(data->length_of_all_following_data);
-#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   m_sink->write_int(data->datablock_lowpart);
   m_sink->write_int(data->datablock_highpart);
-#endif
 }
 
 void block_header_writer::write(const block_header *data, const writer_target_info&ti)
