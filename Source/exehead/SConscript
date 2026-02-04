@@ -26,6 +26,11 @@ bzip2_files = Split("""
 	#Source/bzip2/huffman.c
 """)
 
+lz4_files = Split("""
+	#Source/lz4/lz4common.c
+	#Source/lz4/lz4decompress.c
+""")
+
 lzma_files = Split("""
 	#Source/7zip/LZMADecode.c
 """)
@@ -66,6 +71,9 @@ else:
 if compression == 'bzip2':
 	env.Append(CPPDEFINES = ['NSIS_COMPRESS_USE_BZIP2'])
 	files += bzip2_files
+elif compression == 'lz4':
+	env.Append(CPPDEFINES = ['NSIS_COMPRESS_USE_LZ4'])
+	files += lz4_files
 elif compression == 'lzma':
 	env.Append(CPPDEFINES = ['NSIS_COMPRESS_USE_LZMA'])
 	env.Append(CPPDEFINES = ['LZMACALL=__fastcall'])

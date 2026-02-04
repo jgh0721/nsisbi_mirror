@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2017 Nullsoft and Contributors
+ * Copyright (C) 1999-2018 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -79,7 +79,9 @@
     #ifndef NSIS_COMPRESS_USE_ZLIB
       #ifndef NSIS_COMPRESS_USE_BZIP2
         #ifndef NSIS_COMPRESS_USE_LZMA
-          #error compression is enabled but zlib, bzip2 and lzma are disabled.
+          #ifndef NSIS_COMPRESS_USE_LZ4
+            #error compression is enabled but zlib, bzip2, lzma and lz4 are disabled.
+          #endif
         #endif
       #endif
     #endif
@@ -92,10 +94,21 @@
     #ifdef NSIS_COMPRESS_USE_LZMA
       #error both zlib and lzma are enabled.
     #endif
+    #ifdef NSIS_COMPRESS_USE_LZ4
+      #error both zlib and lz4 are enabled.
+    #endif
   #endif
   #ifdef NSIS_COMPRESS_USE_BZIP2
     #ifdef NSIS_COMPRESS_USE_LZMA
       #error both bzip2 and lzma are enabled.
+    #endif
+    #ifdef NSIS_COMPRESS_USE_LZ4
+      #error both bzip2 and lz4 are enabled.
+    #endif
+  #endif
+  #ifdef NSIS_COMPRESS_USE_LZMA
+    #ifdef NSIS_COMPRESS_USE_LZ4
+      #error both lzma and lz4 are enabled.
     #endif
   #endif
 

@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2017 Nullsoft and Contributors
+ * Copyright (C) 1999-2018 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -30,6 +30,16 @@
 #ifdef NSIS_CONFIG_COMPRESSION_SUPPORT
 #ifdef NSIS_COMPRESS_USE_ZLIB
 #include "../zlib/ZLIB.H"
+#endif
+
+#ifdef NSIS_COMPRESS_USE_LZ4
+#include "../lz4/lz4decompress.h"
+#define z_stream lz4_decstream
+#define inflateInit(x) lz4Init(x)
+#define inflateReset(x) lz4Init(x)
+#define inflate(x) lz4Decode(x)
+#define Z_OK LZ4_OK
+#define Z_STREAM_END LZ4_STREAM_END
 #endif
 
 #ifdef NSIS_COMPRESS_USE_LZMA

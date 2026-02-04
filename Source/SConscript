@@ -20,6 +20,7 @@ makensis_files = Split("""
 	Plugins.cpp
 	ResourceEditor.cpp
 	ResourceVersionInfo.cpp
+	BinInterop.cpp
 	script.cpp
 	scriptpp.cpp
 	ShConstants.cpp
@@ -39,6 +40,12 @@ bzip2_files = Split("""
 	bzip2/huffman.c
 """)
 
+lz4_files = Split("""
+	lz4/lz4common.c
+	lz4/lz4compress.c
+	lz4/lz4hccompress.c
+""")
+
 lzma_files = Split("""
 	7zip/7zGuids.cpp
 	7zip/7zip/Common/OutBuffer.cpp
@@ -56,6 +63,7 @@ libs = Split("""
 	pthread
 	iconv
 	shlwapi
+	oleaut32
 """)
 
 Import('env AddAvailableLibs AddZLib')
@@ -89,7 +97,7 @@ lzma_files = lzma_env.Object(lzma_files)
 
 ##### Compile makensis
 
-files = makensis_files + bzip2_files + lzma_files
+files = makensis_files + bzip2_files + lzma_files + lz4_files
 
 makensis = env.Program(target, files)
 
