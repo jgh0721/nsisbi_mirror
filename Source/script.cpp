@@ -2273,11 +2273,11 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
     case TOK_SETEXOUTFILE:
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
     {
-      const int arg = line.gettoken_enum(1,_T("auto\0off\0on\0"));
-      const TCHAR *str = !arg?_T("auto"):(arg<2?_T("off"):_T("on"));
-      if (arg == -1) PRINTHELP()
+      const int arg = line.gettoken_enum(1,_T("auto\0off\0on\0")) - 1;
+      const TCHAR *str = arg==-1?_T("auto"):(!arg?_T("off"):_T("on"));
+      if (arg == -2) PRINTHELP()
 #ifdef NSIS_CONFIG_COMPRESSION_SUPPORT
-      if (arg != 1 && build_compress_whole)
+      if (!arg && build_compress_whole)
       {
         ERROR_MSG(_T("Error: %") NPRIs _T(" %") NPRIs _T(": solid compression can't be used with an external file.\n"), line.gettoken_str(0), str);
         return PS_ERROR;
@@ -2994,9 +2994,9 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
         else if (!_tcsicmp(line.gettoken_str(a),_T("/SOLID")))
         {
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-          if (!build_external_file)
+          if (build_external_file < 0)
             warning_fl(_T("SetCompressor: ignoring /SOLID flag due to SetExOutFile auto")), a++;
-          else if (build_external_file == 2)
+          else if (build_external_file)
             warning_fl(_T("SetCompressor: ignoring /SOLID flag due to SetExOutFile on")), a++;
           else
 #endif
@@ -3232,7 +3232,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
         const TCHAR *cmdname=get_commandtoken_name(which_token);
         const TCHAR *exec=line.gettoken_str(1), *define=0;
         int comp=line.gettoken_enum(2,_T("<\0>\0<>\0=\0ignore\0"));
-        int validparams=true, ret=-1, cmpv=0;
+        int validparams=true, ret=-1, cmpv=0, forceutf8=0;
         switch(line.getnumtokens()-1)
         {
         case 1: comp=4; break;
@@ -3248,9 +3248,8 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
           TCHAR buf[33];
           compile=_T("\""), compile+=get_executable_path(g_argv0), compile+= _T("\"");
           compile+= _T(" ") OPT_STR _T("v"), wsprintf(buf,_T("%d"),get_verbosity()), compile+=buf;
-#ifdef _WIN32 // POSIX does not support -OUTPUTCHARSET
-          extern NStreamEncoding g_outputenc;
-          compile+= _T(" ") OPT_STR _T("OCS "), g_outputenc.GetCPDisplayName(buf), compile+=buf;
+#if defined(_WIN32) && defined(_UNICODE) // POSIX does not support -OUTPUTCHARSET
+          compile+= _T(" ") OPT_STR _T("OCS UTF8"), forceutf8++; // Force UTF-8 and disable batch-file workaround in RunChildProcessRedirected
 #endif
           if (*exec) compile+= _T(" "), compile+=exec;
           exec=compile.c_str();
@@ -3259,7 +3258,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
         if (preprocessonly) PREPROCESSONLY_BEGINCOMMENT();
 #ifdef _WIN32
         if (TOK_P_SYSTEMEXEC != which_token)
-          ret=RunChildProcessRedirected(exec);
+          ret=RunChildProcessRedirected(exec, forceutf8 ? true : false);
         else
 #endif //~ _WIN32
           ret=sane_system(exec);
@@ -6255,9 +6254,9 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
         ent.offsets[0]|=(MB_RETRYCANCEL|MB_ICONSTOP|(IDCANCEL<<21))<<3;
         ent.offsets[1]=add_string(tempDLL);
         ent.offsets[2]=data_handle;
+        ent.offsets[3]=0xffffffff;
         ent.offsets[4]=0xffffffff;
-        ent.offsets[5]=0xffffffff;
-        ent.offsets[6]=DefineInnerLangString(NLF_FILE_ERROR);
+        ent.offsets[5]=DefineInnerLangString(NLF_FILE_ERROR);
         ret=add_entry(&ent);
         if (ret != PS_OK) {
           return ret;
@@ -6576,8 +6575,26 @@ int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, con
       SCRIPT_MSG(_T(" %d/%d bytes\n"),s,len);
     else
       SCRIPT_MSG(_T(" %d bytes\n"),len);
-  }
 
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+    if (!!build_external_file) // basically, not "off"
+    {
+      if (getcurdbsize() > IGrowBufPtr::getlimit())
+      {
+        ERROR_MSG(_T("%") NPRIs _T("File: failed to add file, datablock bigger than external file output limit (%d") _T("%") NPRIs _T("B).\n"),generatecode?_T(""):_T("Reserve"), IGrowBufPtr::islimited() ? 2 : 8, IGrowBufPtr::islimited() ? _T("G") : _T("E"));
+        return PS_ERROR;
+      }
+	  }
+    else
+#endif//NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+    {
+      if (getcurdbsize() > 0x7fffffff)
+      {
+        ERROR_MSG(_T("%") NPRIs _T("File: failed to add file, exehead datablock bigger than file output limit (2GB).\n"),generatecode?_T(""):_T("Reserve"));
+        return PS_ERROR;
+      }
+    }
+  }
   if (generatecode)
   {
     if (build_datesave || build_overwrite>=0x3 /*ifnewer or ifdiff*/)
@@ -6651,25 +6668,6 @@ int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, con
           return a;
       }
 #endif
-    }
-  }
-
-#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-  if (!build_external_file || build_external_file > 2)
-  {
-    if (db_offset > (sizeof(IGrowBufPtr::size_type) > 4 ? 0x7fffffffffffffff : 0x7fffffff))
-    {
-      ERROR_MSG(_T("%") NPRIs _T("File: failed to add file, datablock bigger than internal limit (%d") _T("%") NPRIs _T("B).\n"),generatecode?_T(""):_T("Reserve"), sizeof(size_t) > 4 ? (unsigned int)(0x8000000000000000>>60) : 0x80000000>>30, sizeof(size_t) > 4 ? _T("E") : _T("G"));
-      return PS_ERROR;
-    }
-  }
-  else
-#endif//NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-  {
-    if (db_offset > 0x7fffffff)
-    {
-      ERROR_MSG(_T("%") NPRIs _T("File: failed to add file, datablock bigger than file output limit (2GB).\n"),generatecode?_T(""):_T("Reserve"));
-      return PS_ERROR;
     }
   }
 

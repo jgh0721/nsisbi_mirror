@@ -604,6 +604,70 @@ FILE* my_fopen(const TCHAR *path, const char *mode)
   return f;
 }
 
+FileWriter::FileWriter()
+{
+  fp = 0;
+}
+FileWriter::~FileWriter()
+{
+  Fclose();
+}
+FILE* FileWriter::GetHandle()
+{
+  return fp;
+}
+bool FileWriter::Fopen(TCHAR *filename)
+{
+  fp = FOPEN(filename,("w+b"));
+  return !!fp;
+}
+void FileWriter::Fclose()
+{
+  if (fp) Fflush(), fclose(fp), fp = 0;
+}
+long FileWriter::Ftell()
+{
+  if (!fp) return 0;
+  return ftell(fp);
+}
+INT64 FileWriter::Ftell64()
+{
+  if (!fp) return 0;
+#ifdef WIN32
+  return _ftelli64(fp);
+#else
+  return ftello64(fp);
+#endif
+}
+long FileWriter::Fseek(int pos, int filepos)
+{
+  if (!fp) return 0;
+  return fseek(fp, pos, filepos);
+}
+INT64 FileWriter::Fseek64(INT64 pos, int filepos)
+{
+  if (!fp) return 0;
+#ifdef WIN32
+  return _fseeki64(fp, pos, filepos);
+#else
+  return fseeko64(fp, pos, filepos);
+#endif
+}
+size_t FileWriter::Fread(void *ptr, size_t size, size_t nmemb)
+{
+  if (!fp) return 0;
+  return fread(ptr, size, nmemb, fp);
+}
+size_t FileWriter::Fwrite(const void *ptr, size_t size, size_t nmemb)
+{
+  if (!fp) return 0;
+  return fwrite(ptr, size, nmemb, fp);
+}
+void FileWriter::Fflush()
+{
+  fflush(fp);
+}
+
 size_t my_strftime(TCHAR *s, size_t max, const TCHAR  *fmt, const struct tm *tm) {
   return _tcsftime(s, max, fmt, tm);
 }
@@ -848,7 +912,7 @@ const TCHAR* GetFriendlySize(UINT64 n, unsigned int&fn, GETFRIENDLYSIZEFLAGS f)
 
 #ifdef _WIN32
 #ifdef _UNICODE
-int RunChildProcessRedirected(LPCWSTR cmdprefix, LPCWSTR cmdmain)
+int RunChildProcessRedirected(LPCWSTR cmdprefix, LPCWSTR cmdmain, bool ForceUTF8)
 {
   // We have to deliver the requested output encoding to our host (if any) and the 
   // only way to do that is to convert the pipe content from what we hope is UTF-8.
@@ -865,7 +929,7 @@ int RunChildProcessRedirected(LPCWSTR cmdprefix, LPCWSTR cmdmain)
   SECURITY_DESCRIPTOR sd = { 1, 0, SE_DACL_PRESENT, NULL, };
   SECURITY_ATTRIBUTES sa = { sizeof(sa), &sd, TRUE };
   const UINT orgwinconcp = GetConsoleCP(), orgwinconoutcp = GetConsoleOutputCP();
-  if (orgwinconoutcp == oemcp) cp = oemcp, mbtwcf = 0; // Bug #1092: Batch files not a fan of UTF-8
+  if (orgwinconoutcp == oemcp && !ForceUTF8) cp = oemcp, mbtwcf = 0; // Bug #1092: Batch files not a fan of UTF-8
   HANDLE hSIRd, hSIWr, hSORd, hSOWr;
   PROCESS_INFORMATION pi;
   if (!CreatePipe(&hSIRd, &hSIWr, &sa, 0)) // XCopy.exe does not work without a valid StdIn!
@@ -961,7 +1025,7 @@ switchcp:   cp = orgwinconoutcp, mbtwcf = 0, utf8 = false;
   return childec;
 }
 #else
-int RunChildProcessRedirected(LPCSTR cmd)
+int RunChildProcessRedirected(LPCSTR cmd, bool ForceUTF8)
 {
   STARTUPINFO si = { sizeof(STARTUPINFO), };
   PROCESS_INFORMATION pi;

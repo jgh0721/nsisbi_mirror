@@ -344,14 +344,13 @@ TCHAR * NSISCALL trimslashtoend(TCHAR *buf)
 TCHAR * NSISCALL trimextension(TCHAR *buf)
 {
   TCHAR *p = buf + mystrlen(buf);
-  
   do
   {
     if (*p == _T('.'))
       break;
     if (*p == _T('\\') || *p == _T('/'))
     {
-      p = CharNext(p); // security measure, stays in the current directory
+      p = buf + mystrlen(buf); // security measure, stays in the current directory
       break;
     }
     p = CharPrev(buf, p);

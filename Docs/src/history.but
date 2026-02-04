@@ -1,5 +1,31 @@
 \A{history} Changelog and Release Notes
 
+\H{v3.0rc2} 3.0 Release Candidate 2
+
+Released on July 8th, 2016
+
+\S1{v3.0rc2-cl} Changelog
+
+\S2{} Major Changes
+
+\b Fixed LogicLib nested $\{Select\} bug
+
+\b \R{makensis}{!makensis} command must force Unicode output to be UTF-8 (\W{http://sf.net/p/nsis/bugs/1147}{bug #1147})
+
+\S2{} Minor Changes
+
+\b Zip2Exe aborts if the zip file is encrypted (\W{http://sf.net/p/nsis/bugs/1141}{bug #1141})
+
+\b Added LogicLib & operator
+
+\b NSIS Menu POSIX fixes (\W{http://sf.net/p/nsis/bugs/1144}{bug #1144})
+
+\S2{} Translations
+
+\b PortugueseBR fixes (deguix)
+
+\b Minor tweaks to Danish.nlf (scootergrisen) (\W{http://sf.net/p/nsis/bugs/1140}{bug #1140})
+
 \H{v3.0rc1} 3.0 Release Candidate 1
 
 Released on April 3nd, 2016

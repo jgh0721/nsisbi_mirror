@@ -109,8 +109,8 @@ void PrintColorFmtMsg(unsigned int type, const TCHAR *fmtstr, va_list args);
 void FlushOutputAndResetPrintColor();
 #ifdef _WIN32
 #ifdef _UNICODE
-int RunChildProcessRedirected(LPCWSTR cmdprefix, LPCWSTR cmdmain);
-inline int RunChildProcessRedirected(LPCWSTR cmd) { return RunChildProcessRedirected(0, cmd); }
+int RunChildProcessRedirected(LPCWSTR cmdprefix, LPCWSTR cmdmain, bool ForceUTF8 = false);
+inline int RunChildProcessRedirected(LPCWSTR cmd, bool ForceUTF8 = false) { return RunChildProcessRedirected(0, cmd, ForceUTF8); }
 #ifdef MAKENSIS
 typedef struct {
   HANDLE hNative;
@@ -140,7 +140,7 @@ int WinStdIO_wprintf(const wchar_t*Fmt, ...);
 #define _vftprintf WinStdIO_vfwprintf
 #endif // ~MAKENSIS
 #else
-int RunChildProcessRedirected(LPCSTR cmd);
+int RunChildProcessRedirected(LPCSTR cmd, bool ForceUTF8 = false);
 #endif // ~_UNICODE
 #define ResetPrintColor() FlushOutputAndResetPrintColor() // For reset ONLY, use PrintColorFmtMsg(0,NULL ...
 #define SetPrintColorWARN() PrintColorFmtMsg(1|0x10, NULL, (va_list)NULL)
@@ -271,6 +271,26 @@ int my_open(const TCHAR *pathname, int flags);
 
 FILE* my_fopen(const TCHAR *path, const char *mode);
 #define FOPEN(a, b) my_fopen((a), (b))
+
+class FileWriter
+{
+public:
+  FileWriter();
+  ~FileWriter();
+  FILE* GetHandle();
+  bool Fopen(TCHAR *filename);
+  void Fclose();
+  long Ftell();
+  INT64 Ftell64();
+  long Fseek(int pos, int filepos);
+  INT64 Fseek64(INT64 pos, int filepos);
+  size_t Fread(void *ptr, size_t size, size_t nmemb);
+  size_t Fwrite(const void *ptr, size_t size, size_t nmemb);
+  void Fflush();
+
+private:
+  FILE *fp;
+};
 
 // round a value up to be a multiple of 512
 // assumption: T is an int type

@@ -465,7 +465,7 @@ class CEXEBuild {
 
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
     int build_external_file;
-    TCHAR build_output_external_filename[260];
+    TCHAR build_output_external_filename[1024];
 #endif
 
     int build_include_depth;

@@ -110,26 +110,12 @@ namespace hlp {
 
 void growbuf_writer_sink::write_data(const void *data, const size_t size)
 {
-  // TODO: Replace all of this with a simple call when GrowBuf is changed to use size_t
-  if (sizeof(size) == sizeof(sink_type::size_type) && hlp::issigned(size) == hlp::issigned<sink_type::size_type>())
-  {
-    m_buf->add(data, truncate_cast(sink_type::size_type, size));
-  }
-  else
-  {
-    size_t left = size;
-    sink_type::size_type cbmaxadd = INT_MAX, cb;
-    for (char *p = (char *) data; left; p += cb, left -= cb)
-    {
-      cb = left >= (size_t) cbmaxadd ? cbmaxadd : (sink_type::size_type) left;
-      m_buf->add(p, cb);
-    }
-  }
+  m_buf->add(data, (sink_type::size_type)size);
 }
 
 void growbufptr_writer_sink::write_data(const void *data, const size_t size)
 {
-  m_buf->add(data, size);
+  m_buf->add(data, (sink_type::size_type)size);
 }
 
 void file_writer_sink::write_data(const void *data, const size_t size)

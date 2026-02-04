@@ -549,7 +549,7 @@ static int NSISCALL ExecuteEntry(entry *entry_)
         log_printf3(_T("File: wrote %d to \"%s\""),ret,buf0);
 
         if (parm4 != 0xffffffff || parm5 != 0xffffffff)
-          SetFileTime(hOut,(FILETIME*)(lent.offsets+4),NULL,(FILETIME*)(lent.offsets+5));
+          SetFileTime(hOut,(FILETIME*)(lent.offsets+4),NULL,(FILETIME*)(lent.offsets+4));
 
         CloseHandle(hOut);
 

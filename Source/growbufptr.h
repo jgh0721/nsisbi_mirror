@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2015 Nullsoft and Contributors
+ * Copyright (C) 1999-2016 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -27,6 +27,8 @@ class IGrowBufPtr
 {
   public:
     typedef size_t size_type;
+		static size_type islimited() { return sizeof(size_type) < 8; }
+		static size_type getlimit() { return islimited() ? (size_type)0x7fffffff : (size_type)0x7fffffffffffffff; }
     virtual ~IGrowBufPtr() {}
 
     /**

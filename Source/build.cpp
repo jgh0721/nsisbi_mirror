@@ -78,71 +78,6 @@ namespace MakensisAPI {
   const TCHAR* SigintEventNameLegacy = _T("makensis win32 signint event"); // "sigNint" typo is part of the API now and cannot be changed
 }
 
-class FileWriter
-{
-public:
-  FileWriter() { fp = 0; }
-  ~FileWriter() { Fclose(); }
-  FILE* GetHandle()
-  {
-    return fp;
-  }
-  bool Fopen(TCHAR *filename)
-  {
-    fp = FOPEN(filename,("w+b"));
-    return !!fp;
-  }
-  void Fclose()
-  {
-    if (fp) fclose(fp), fp = 0;
-  }
-  long Ftell()
-  {
-    if (!fp) return 0;
-    return ftell(fp);
-  }
-  INT64 Ftell64()
-  {
-    if (!fp) return 0;
-#ifdef WIN32
-    return _ftelli64(fp);
-#else
-    return ftello64(fp);
-#endif
-  }
-  long Fseek(int pos, int filepos)
-  {
-    if (!fp) return 0;
-    return fseek(fp, pos, filepos);
-  }
-  INT64 Fseek64(INT64 pos, int filepos)
-  {
-    if (!fp) return 0;
-#ifdef WIN32
-    return _fseeki64(fp, pos, filepos);
-#else
-    return fseeko64(fp, pos, filepos);
-#endif
-  }
-  size_t Fread(void *ptr, size_t size, size_t nmemb)
-  {
-    if (!fp) return 0;
-    return fread(ptr, size, nmemb, fp);
-  }
-  size_t Fwrite(const void *ptr, size_t size, size_t nmemb)
-  {
-    if (!fp) return 0;
-    return fwrite(ptr, size, nmemb, fp);
-  }
-  void Fflush()
-  {
-    fflush(fp);
-  }
-
-private:
-  FILE *fp;
-};
-
 void CEXEBuild::define(const TCHAR *p, const TCHAR *v)
 {
   definedlist.add(p,v);
@@ -314,7 +249,7 @@ CEXEBuild::CEXEBuild(signed char pponly) :
   uninstaller_writes_used=0;
 
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-  build_external_file = 0; // 0 = auto, 1 = off, 2 = on
+  build_external_file = -1; // -1 = auto, 0 = off, 1 = on
 #endif//NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 
   build_strlist.addemptystring();
@@ -901,7 +836,7 @@ IGrowBufPtr::size_type CEXEBuild::add_db_data(IMMap *mmap) // returns offset
     return -1;
   }
 
-  int length = mmap->getsize() > 0x7fffffff ? -1 :(int)mmap->getsize();
+  int length = mmap->getsize() > INT_MAX ? -1 : (int)mmap->getsize();
 
   if (length < 0)
   {
@@ -920,9 +855,9 @@ IGrowBufPtr::size_type CEXEBuild::add_db_data(IMMap *mmap) // returns offset
   {
     // grow datablock so that there is room to compress into
     int bufferlen = length + 1024 + length / 4; // give a nice 25% extra space
-    if (st+bufferlen+(signed)sizeof(int) < 0) // we've hit a signed integer overflow (file is over 1.6 GB)
-        bufferlen = INT_MAX-(int)st-sizeof(int); //   so maximize compressor room and hope the file compresses well
-      db->resize(st + bufferlen + sizeof(int));
+    if (bufferlen+(signed)sizeof(int) < 0) // we've hit a signed integer overflow (filebuffer is over 2 GB)
+      bufferlen = INT_MAX-sizeof(int);  // so maximize compressor room and hope the file compresses well
+    db->resize(st + bufferlen + sizeof(int));
 
     int n = compressor->Init(build_compress_level, build_compress_dict_size);
     if (n != C_OK)
@@ -2722,37 +2657,6 @@ int CEXEBuild::write_output(void)
       warning(_T("Insecure filename \"%") NPRIs _T("\", Windows will unsafely load compatibility shims into the process."), fname);
       display_warnings = orgdispwarn;
     }
-#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-    // build_external_file: 0=auto, 1=off, 2=on
-    if (build_datablock.getlen() > 0x7f0fffff) // 2GB - 16MB (potential exehead size compensation)
-    {
-      if (build_external_file == 1)
-      {
-        ERROR_MSG(_T("Error: can't continue, datablock bigger than file output limit (2GB).\n"));
-        return PS_ERROR;
-      }
-      else
-      {
-        if (build_datablock.getlen() > (sizeof(IGrowBufPtr::size_type) > 4 ? 0x7fffffffffffffff : 0x7fffffff))
-        {
-          ERROR_MSG(_T("Error: can't continue, datablock bigger than internal limit (%u") _T("%") NPRIs _T("B).\n"), sizeof(IGrowBufPtr::size_type) > 4 ? 8 : 2, sizeof(IGrowBufPtr::size_type) > 4 ? _T("E") : _T("G"));
-          return PS_ERROR;
-        }
-        build_external_file = 1;
-      }
-    }
-    else
-      build_external_file = build_external_file < 2 ? 0 : 1;
-
-    // build_external_file becomes true|false from this point on.
-    if (build_external_file)
-    {
-      tstring full_path_ex = remove_file_extension(full_path);
-      full_path_ex += _T(".nsisbin");
-      my_strncpy(build_output_external_filename, full_path_ex.c_str(), 512);
-      INFO_MSG(_T("Output: \"%") NPRIs _T("\"\n"), build_output_external_filename);
-    }
-#endif//NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   }
 
   FileWriter fp;
@@ -2763,11 +2667,6 @@ int CEXEBuild::write_output(void)
   }
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   FileWriter fp_ex;
-  if (build_external_file && !fp_ex.Fopen(build_output_external_filename))
-  {
-    ERROR_MSG(_T("Can't open output file (data)\n"));
-    return PS_ERROR;
-  }
 #endif//NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   if (fp.Fwrite(m_exehead,1,m_exehead_size) != m_exehead_size)
   {
@@ -2829,9 +2728,26 @@ int CEXEBuild::write_output(void)
 
     if (!build_compress_whole)
     {
+      IGrowBufPtr::size_type length_of_all_following_data = ihd.getlen()+build_datablock.getlen()+(int)sizeof(firstheader)+(build_crcchk?sizeof(crc32_t):0);
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-      if (build_external_file)
+      if (build_external_file < 0) build_external_file = length_of_all_following_data < INT_MAX ? !build_external_file : !!build_external_file;
+			// build_external_file is true/false from here onwards
+			if (build_external_file)
       {
+        tstring full_path_ex = remove_file_extension(get_full_path(build_output_filename));
+        full_path_ex += _T(".nsisbin");
+        my_strncpy(build_output_external_filename, full_path_ex.c_str(), 1024);
+        INFO_MSG(_T("Output: \"%") NPRIs _T("\"\n"), build_output_external_filename);
+        if (!fp_ex.Fopen(build_output_external_filename))
+        {
+          ERROR_MSG(_T("Can't open output file (data)\n"));
+          return PS_ERROR;
+        }
+        if (build_datablock.getlen()+(build_crcchk?sizeof(crc32_t):0) > IGrowBufPtr::getlimit())
+        {
+          ERROR_MSG(_T("Error: can't continue, datablock bigger than current NSIS limit (%d%") NPRIs _T("B).\n"), IGrowBufPtr::islimited() ? 2 : 8, IGrowBufPtr::islimited() ? _T("G") : _T("E"));
+          return PS_ERROR;
+        }
         fh.length_of_all_following_data=ihd.getlen()+(int)sizeof(firstheader)+(build_crcchk?sizeof(crc32_t):0);
         IGrowBufPtr::size_type db_size = build_datablock.getlen()+(build_crcchk?sizeof(crc32_t):0);
         fh.datablock_lowpart = (DWORD)db_size;
@@ -2843,12 +2759,12 @@ int CEXEBuild::write_output(void)
       else
 #endif//NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
       {
-        if (ihd.getlen()+build_datablock.getlen()+(int)sizeof(firstheader)+(build_crcchk?sizeof(crc32_t):0) > 0x7fffffff)
+        if (length_of_all_following_data > INT_MAX)
         {
           ERROR_MSG(_T("Error: can't continue, exehead datablock bigger than current NSIS limit (2GB).\n"));
           return PS_ERROR;
         }
-        fh.length_of_all_following_data=truncate_cast(int, ihd.getlen()+build_datablock.getlen()+(int)sizeof(firstheader)+(build_crcchk?sizeof(crc32_t):0));
+        fh.length_of_all_following_data=truncate_cast(int, length_of_all_following_data);
       }
     }
     else
@@ -3037,7 +2953,7 @@ int CEXEBuild::write_output(void)
     intptr_t left = dbl;
     while (left > 0)
     {
-      int l = (int)min(build_filebuflen, left);
+      int l = min(build_filebuflen, left > INT_MAX ? INT_MAX : (int)left);
       char *dbptr = (char *) build_datablock.get(dbl - left, l);
 #ifdef NSIS_CONFIG_COMPRESSION_SUPPORT
       if (build_compress_whole)
@@ -3411,7 +3327,7 @@ int CEXEBuild::uninstall_generate()
         IGrowBufPtr::size_type avail_in = ubuild_datablock.getlen();
         int in_pos = 0;
         while (avail_in > 0) {
-          int l = min((int)avail_in, build_filebuflen);
+          int l = min(avail_in > INT_MAX ? INT_MAX : (int)avail_in, build_filebuflen);
 
           char *p = (char*)ubuild_datablock.get(in_pos, l);
           compressor->SetNextIn(p, l);
@@ -3456,7 +3372,7 @@ int CEXEBuild::uninstall_generate()
       udata.resize(st + left);
       while (left > 0)
       {
-        int l = min(build_filebuflen, (int)left);
+        int l = min(build_filebuflen, left > INT_MAX ? INT_MAX : (int)left);
         void *p = ubuild_datablock.get(length - left, l);
         memcpy(udata.get(st + length - left, l), p, l);
         udata.flush(l);
@@ -3477,7 +3393,7 @@ int CEXEBuild::uninstall_generate()
       IGrowBufPtr::size_type left = udata.getlen();
       while (left > 0)
       {
-        int l = min(build_filebuflen, (int)left);
+        int l = min(build_filebuflen, left > INT_MAX ? INT_MAX : (int)left);
         crc = CRC32(crc, (unsigned char *) udata.get(pos, l), l);
         udata.release();
         pos += l;
