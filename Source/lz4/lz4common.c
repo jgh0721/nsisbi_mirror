@@ -53,9 +53,14 @@
 /**************************************
 *  Compiler Options
 **************************************/
+#ifdef FORCE_INLINE
+#  undef FORCE_INLINE
+#endif
 #ifdef _MSC_VER    /* Visual Studio */
 #  define FORCE_INLINE static __forceinline
-#  include <intrin.h>
+#  if !(_MSC_FULL_VER <= 140040310)
+#    include <intrin.h>
+#  endif
 #  pragma warning(disable : 4127)        /* disable: C4127: conditional expression is constant */
 #  pragma warning(disable : 4293)        /* disable: C4293: too large shift (32-bits) */
 #else
@@ -112,7 +117,7 @@ void *MEM_MOVE(void *out, const void *in, size_t len)
 }
 #endif
 
-#if defined(WIN32) && defined(EXEHEAD)
+#if defined(WIN32) && defined(EXEHEAD) 
 #ifndef _aullshr
 int _aullshr = 0;
 #endif
@@ -232,13 +237,19 @@ unsigned LZ4_NbCommonBytes (register size_t val)
 #       elif (defined(__clang__) || (LZ4_GCC_VERSION >= 304)) && !defined(LZ4_FORCE_SW_BITCOUNT)
             return (__builtin_ctzll((U64)val) >> 3);
 #       else
-            static const int DeBruijnBytePos[64] = { 0, 0, 0, 0, 0, 1, 1, 2, 0, 3, 1, 3, 1, 4, 2, 7, 0, 2, 3, 6, 1, 5, 3, 5, 1, 3, 4, 4, 2, 5, 6, 7, 7, 0, 1, 2, 3, 3, 4, 6, 2, 6, 5, 5, 3, 4, 5, 6, 7, 1, 2, 4, 6, 4, 4, 5, 7, 2, 6, 5, 7, 6, 7, 7 };
-            return DeBruijnBytePos[((U64)((val & -(long long)val) * 0x0218A392CDABBD3FULL)) >> 58];
+            /* not the best way to fix this, but it's better than an assembly version of _allmul() */
+#           if !defined(_WIN64) && defined(EXEHEAD)
+                static const int DeBruijnBytePos[32] = { 0, 0, 3, 0, 3, 1, 3, 0, 3, 2, 2, 1, 3, 2, 0, 1, 3, 3, 1, 2, 2, 2, 2, 0, 3, 1, 2, 0, 1, 0, 1, 1 };
+                return DeBruijnBytePos[((U32)((val & -(S32)val) * 0x077CB531U)) >> 27];
+#           else
+                static const int DeBruijnBytePos[64] = { 0, 0, 0, 0, 0, 1, 1, 2, 0, 3, 1, 3, 1, 4, 2, 7, 0, 2, 3, 6, 1, 5, 3, 5, 1, 3, 4, 4, 2, 5, 6, 7, 7, 0, 1, 2, 3, 3, 4, 6, 2, 6, 5, 5, 3, 4, 5, 6, 7, 1, 2, 4, 6, 4, 4, 5, 7, 2, 6, 5, 7, 6, 7, 7 };
+                return DeBruijnBytePos[((UINT64)((val & -(INT64)val) * (UINT64)0x0218A392CDABBD3F)) >> 58];
+#           endif
 #       endif
         }
         else /* 32 bits */
         {
-#       if defined(_MSC_VER) && !defined(LZ4_FORCE_SW_BITCOUNT)
+#       if defined(_MSC_VER) && _MSC_VER >= 1300 && !defined(LZ4_FORCE_SW_BITCOUNT)
             unsigned long r;
             _BitScanForward( &r, (U32)val );
             return (int)(r>>3);
@@ -262,7 +273,7 @@ unsigned LZ4_NbCommonBytes (register size_t val)
             return (__builtin_clzll((U64)val) >> 3);
 #       else
             unsigned r;
-            unsigned long long valshift = val;
+            UINT64 valshift = val;
             if (!(valshift>>32)) { r=4; } else { r=0; val>>=16, val>>=16; }
             if (!(val>>16)) { r+=2; val>>=8; } else { val>>=24; }
             r += (!val);
@@ -271,7 +282,7 @@ unsigned LZ4_NbCommonBytes (register size_t val)
         }
         else /* 32 bits */
         {
-#       if defined(_MSC_VER) && !defined(LZ4_FORCE_SW_BITCOUNT)
+#       if defined(_MSC_VER) && _MSC_VER >= 1300 && !defined(LZ4_FORCE_SW_BITCOUNT)
             unsigned long r = 0;
             _BitScanReverse( &r, (unsigned long)val );
             return (unsigned)(r>>3);

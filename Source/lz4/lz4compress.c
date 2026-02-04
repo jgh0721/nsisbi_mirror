@@ -80,9 +80,14 @@
 /**************************************
 *  Compiler Options
 **************************************/
+#ifdef FORCE_INLINE
+#  undef FORCE_INLINE
+#endif
 #ifdef _MSC_VER    /* Visual Studio */
 #  define FORCE_INLINE static __forceinline
-#  include <intrin.h>
+#  if !(_MSC_FULL_VER <= 140040310)
+#    include <intrin.h>
+#  endif
 #  pragma warning(disable : 4127)        /* disable: C4127: conditional expression is constant */
 #  pragma warning(disable : 4293)        /* disable: C4293: too large shift (32-bits) */
 #else
@@ -121,12 +126,12 @@ static U32 LZ4_hashSequence(U32 sequence, tableType_t const tableType)
         return (((sequence) * 2654435761U) >> ((MINMATCH*8)-LZ4_HASHLOG));
 }
 
-static const U64 prime5bytes = 889523592379ULL;
+static const U64 prime5bytes = 889523592379;
 static U32 LZ4_hashSequence64(size_t sequence, tableType_t const tableType)
 {
     const U32 hashLog = (tableType == byU16) ? LZ4_HASHLOG+1 : LZ4_HASHLOG;
     const U32 hashMask = (1<<hashLog) - 1;
-    return ((sequence * prime5bytes) >> (40 - hashLog)) & hashMask;
+    return (UINT32)((UINT64)((sequence * prime5bytes) >> (40 - hashLog))) & hashMask;
 }
 
 static U32 LZ4_hashSequenceT(size_t sequence, tableType_t const tableType)

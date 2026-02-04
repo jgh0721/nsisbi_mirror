@@ -1,7 +1,7 @@
-file C:\NSIS\nsis-code-7069-NSIS-trunk-ex1\SCons\Config\ms,line 72:
+file C:\NSIS\nsis-code-7069-NSIS-trunk-ex2\SCons\Config\ms,line 72:
 	Configure(confdir = .sconf_temp)
 
-file C:\NSIS\nsis-code-7069-NSIS-trunk-ex1\SCons\Config\ms,line 113:
+file C:\NSIS\nsis-code-7069-NSIS-trunk-ex2\SCons\Config\ms,line 113:
 	Configure(confdir = .sconf_temp)
 scons: Configure: ".sconf_temp\conftest_0.cpp" is up to date.
 scons: Configure: The original builder output was:
@@ -16,7 +16,7 @@ conftest_0.cpp
 link /nologo /opt:nowin98 /OUT:.sconf_temp\conftest_0.exe .sconf_temp\conftest_0.obj
 LINK : warning LNK4224: /OPT:NOWIN98 is no longer supported;  ignored
 
-file C:\NSIS\nsis-code-7069-NSIS-trunk-ex1\SCons\Config\ms,line 273:
+file C:\NSIS\nsis-code-7069-NSIS-trunk-ex2\SCons\Config\ms,line 273:
 	Configure(confdir = .sconf_temp)
 scons: Configure: ".sconf_temp\conftest_1.c" is up to date.
 scons: Configure: The original builder output was:
@@ -34,7 +34,7 @@ conftest_1.c
 link /nologo /opt:nowin98 /NODEFAULTLIB /map /entry:WinMain /OUT:.sconf_temp\conftest_1.exe .sconf_temp\conftest_1.obj
 LINK : warning LNK4224: /OPT:NOWIN98 is no longer supported;  ignored
 
-file C:\NSIS\nsis-code-7069-NSIS-trunk-ex1\SCons\Config\ms,line 296:
+file C:\NSIS\nsis-code-7069-NSIS-trunk-ex2\SCons\Config\ms,line 296:
 	Configure(confdir = .sconf_temp)
 scons: Configure: Checking for memset requirement... 
 scons: Configure: ".sconf_temp\conftest_2.c" is up to date.
@@ -71,7 +71,7 @@ conftest_3.c
 scons: Configure: yes
 
 
-file C:\NSIS\nsis-code-7069-NSIS-trunk-ex1\SCons\utils.py,line 6:
+file C:\NSIS\nsis-code-7069-NSIS-trunk-ex2\SCons\utils.py,line 6:
 	Configure(confdir = .sconf_temp)
 scons: Configure: Checking for C library gdi32... 
 scons: Configure: ".sconf_temp\conftest_4.c" is up to date.
@@ -216,7 +216,7 @@ LINK : warning LNK4224: /OPT:NOWIN98 is no longer supported;  ignored
 scons: Configure: yes
 
 
-file C:\NSIS\nsis-code-7069-NSIS-trunk-ex1\SCons\utils.py,line 36:
+file C:\NSIS\nsis-code-7069-NSIS-trunk-ex2\SCons\utils.py,line 36:
 	Configure(confdir = .sconf_temp)
 scons: Configure: Checking for C library zdll... 
 scons: Configure: ".sconf_temp\conftest_11.c" is up to date.
@@ -240,7 +240,7 @@ LINK : warning LNK4224: /OPT:NOWIN98 is no longer supported;  ignored
 scons: Configure: yes
 
 
-file C:\NSIS\nsis-code-7069-NSIS-trunk-ex1\Contrib\System\SConscript,line 45:
+file C:\NSIS\nsis-code-7069-NSIS-trunk-ex2\Contrib\System\SConscript,line 45:
 	Configure(confdir = .sconf_temp)
 scons: Configure: ".sconf_temp\conftest_12.S" is up to date.
 scons: Configure: The original builder output was:
@@ -250,7 +250,7 @@ scons: Configure: The original builder output was:
 ml /nologo /c /Fo.sconf_temp\conftest_12.obj .sconf_temp\conftest_12.S
  Assembling: .sconf_temp\conftest_12.S
 
-file C:\NSIS\nsis-code-7069-NSIS-trunk-ex1\SCons\utils.py,line 36:
+file C:\NSIS\nsis-code-7069-NSIS-trunk-ex2\SCons\utils.py,line 36:
 	Configure(confdir = .sconf_temp)
 scons: Configure: Checking for C library zdll... 
 .sconf_temp\conftest_13.c <-
@@ -271,7 +271,7 @@ LINK : warning LNK4224: /OPT:NOWIN98 is no longer supported;  ignored
 scons: Configure: yes
 
 
-file C:\NSIS\nsis-code-7069-NSIS-trunk-ex1\SCons\utils.py,line 36:
+file C:\NSIS\nsis-code-7069-NSIS-trunk-ex2\SCons\utils.py,line 36:
 	Configure(confdir = .sconf_temp)
 scons: Configure: Checking for C library zdll... 
 scons: Configure: ".sconf_temp\conftest_14.c" is up to date.
@@ -295,7 +295,7 @@ LINK : warning LNK4224: /OPT:NOWIN98 is no longer supported;  ignored
 scons: Configure: yes
 
 
-file C:\NSIS\nsis-code-7069-NSIS-trunk-ex1\SCons\utils.py,line 6:
+file C:\NSIS\nsis-code-7069-NSIS-trunk-ex2\SCons\utils.py,line 6:
 	Configure(confdir = .sconf_temp)
 scons: Configure: Checking for C library dl... 
 .sconf_temp\conftest_15.c <-
@@ -418,7 +418,7 @@ LINK : warning LNK4224: /OPT:NOWIN98 is no longer supported;  ignored
 scons: Configure: yes
 
 
-file C:\NSIS\nsis-code-7069-NSIS-trunk-ex1\SCons\utils.py,line 36:
+file C:\NSIS\nsis-code-7069-NSIS-trunk-ex2\SCons\utils.py,line 36:
 	Configure(confdir = .sconf_temp)
 scons: Configure: Checking for C library zdll... 
 .sconf_temp\conftest_21.c <-
@@ -439,7 +439,7 @@ LINK : warning LNK4224: /OPT:NOWIN98 is no longer supported;  ignored
 scons: Configure: yes
 
 
-file C:\NSIS\nsis-code-7069-NSIS-trunk-ex1\Source\Tests\SConscript,line 109:
+file C:\NSIS\nsis-code-7069-NSIS-trunk-ex2\Source\Tests\SConscript,line 109:
 	Configure(confdir = .sconf_temp)
 scons: Configure: Checking for C++ library cppunit... 
 .sconf_temp\conftest_22.cpp <-

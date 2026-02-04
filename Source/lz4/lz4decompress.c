@@ -63,9 +63,14 @@
 /**************************************
 *  Compiler Options
 **************************************/
+#ifdef FORCE_INLINE
+#  undef FORCE_INLINE
+#endif
 #ifdef _MSC_VER    /* Visual Studio */
 #  define FORCE_INLINE static __forceinline
-#  include <intrin.h>
+#  if !(_MSC_FULL_VER <= 140040310)
+#    include <intrin.h>
+#  endif
 #  pragma warning(disable : 4127)        /* disable: C4127: conditional expression is constant */
 #  pragma warning(disable : 4293)        /* disable: C4293: too large shift (32-bits) */
 #else

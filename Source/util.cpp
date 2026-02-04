@@ -685,7 +685,7 @@ INT64 myftell64(FILE *stream)
 }
 int myfseek64(FILE *stream, INT64 offset, int origin)
 {
-  return (myfgetsetpos(stream)) ? ((seek64_helper(stream, offset, origin) == -1LL) ? -1 : 0) : -1;
+  return (myfgetsetpos(stream)) ? ((seek64_helper(stream, offset, origin) == -(INT64)1) ? -1 : 0) : -1;
 }
 
 FileWriter::FileWriter()

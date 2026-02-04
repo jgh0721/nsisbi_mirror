@@ -100,6 +100,7 @@ int LZ4_versionNumber (void);
 
 
 #include <stdlib.h>   /* malloc, calloc, free */
+#include "../Platform.h"
 #ifdef EXEHEAD
 #include <windows.h>
 #define ALLOCATOR(n,s) GlobalAlloc(GPTR, ((n)*(s)))
@@ -172,7 +173,7 @@ void *MEM_MOVE(void *out, const void *in, size_t len);
   typedef unsigned short      U16;
   typedef unsigned int        U32;
   typedef   signed int        S32;
-  typedef unsigned long long  U64;
+  typedef          UINT64     U64;
 #endif
 
 

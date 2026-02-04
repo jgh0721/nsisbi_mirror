@@ -149,7 +149,7 @@ int LZ4_compress_destSize (const char* source, char* dest, int* sourceSizePtr, i
 *  Streaming Compression Functions
 ***********************************************/
 #define LZ4_STREAMSIZE_U64 ((1 << (LZ4_MEMORY_USAGE-3)) + 4)
-#define LZ4_STREAMSIZE     (LZ4_STREAMSIZE_U64 * sizeof(long long))
+#define LZ4_STREAMSIZE     (LZ4_STREAMSIZE_U64 * sizeof(INT64))
 /*
  * LZ4_stream_t
  * information structure to track an LZ4 stream.
@@ -157,7 +157,7 @@ int LZ4_compress_destSize (const char* source, char* dest, int* sourceSizePtr, i
  * note : only allocated directly the structure if you are statically linking LZ4
  *        If you are using liblz4 as a DLL, please use below construction methods instead.
  */
-typedef struct { long long table[LZ4_STREAMSIZE_U64]; } LZ4_stream_t;
+typedef struct { INT64 table[LZ4_STREAMSIZE_U64]; } LZ4_stream_t;
 
 /*
  * LZ4_resetStream
