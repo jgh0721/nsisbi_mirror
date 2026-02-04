@@ -413,6 +413,13 @@ void NSISCALL CleanUp()
     CloseHandle(g_db_hFile);
     g_db_hFile = INVALID_HANDLE_VALUE;
   }
+#ifdef NSIS_EXTERNAL_FILE_SUPPORT
+  if (g_dbex_hFile != INVALID_HANDLE_VALUE)
+  {
+    CloseHandle(g_dbex_hFile);
+    g_dbex_hFile = INVALID_HANDLE_VALUE;
+  }
+#endif
 #ifdef NSIS_COMPRESS_WHOLE
   if (dbd_hFile != INVALID_HANDLE_VALUE)
   {

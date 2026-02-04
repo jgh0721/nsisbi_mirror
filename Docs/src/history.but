@@ -1,5 +1,53 @@
 \A{history} Changelog and Release Notes
 
+\H{v3.01} 3.01
+
+Released on December 11th, 2016
+
+\S1{v3.01-cl} Changelog
+
+\S2{} Major Changes
+
+\b Error messages are now written to stderr by default
+
+\b New icons by Jan T. Sott
+
+\S2{} Minor Changes
+
+\b \R{setctlcolors}{SetCtlColors} now supports Windows color constant values
+
+\b StrCpy "" maxlen handling (\W{http://sf.net/p/nsis/bugs/1122}{bug #1122})
+
+\b Fixed buffer size bug in winchar.cpp (\W{http://sf.net/p/nsis/patches/271}{patch #271})
+
+\S2{} Translations
+
+\b Added Corsican (\W{http://sf.net/p/nsis/patches/268}{patch #268})
+
+\b PortugueseBR fixes (\W{http://sf.net/p/nsis/patches/276}{patch #276})
+
+\b Updated Danish translation (\W{http://sf.net/p/nsis/bugs/1164}{bug #1164})
+
+\b Arabic, Norwegian, Portuguese, Ukrainian and Swedish MultiUser fixes (\W{http://sf.net/p/nsis/patches/278}{patch #278}, \W{http://sf.net/p/nsis/patches/279}{patch #279}, \W{http://sf.net/p/nsis/patches/274}{patch #274}, \W{http://sf.net/p/nsis/patches/275}{patch #275} & \W{http://sf.net/p/nsis/patches/277}{patch #277})
+
+\H{v3.0} 3.0
+
+Released on July 24th, 2016
+
+\S1{v3.0-rl} Release Notes
+
+Long-awaited version 3 of NSIS is finally ready. It comes with optional \R{aunicodetarget}{Unicode} support, still works on all the same versions of Windows, supports Windows 10, and adds a lot of other small features and fixes. Huge thanks goes out to Anders and Wizou for making this happen and Jim Park for the original patch.
+
+\S1{v3.0-cl} Changelog
+
+\S2{} Minor Changes
+
+\b \R{finalize}{!finalize} command now supports the same compare operators as !system (\W{http://sf.net/p/nsis/bugs/1148}{bug #1148})
+
+\S2{} Translations
+
+\b PortugueseBR fixes (\W{http://sf.net/p/nsis/bugs/1149}{bug #1149})
+
 \H{v3.0rc2} 3.0 Release Candidate 2
 
 Released on July 8th, 2016
@@ -3187,7 +3235,7 @@ Released on December 6th, 2002
 
 \b !ifdef and friends can now be used in macros
 
-\b \R{sendmessage}{SendMessage} can send strings (put STR: before a param) and supports timeouts
+\b \R{sendmessage}{SendMessage} can send strings (put cw{STR:} before a param) and supports timeouts
 
 \b Right mouse button "Copy to clipboard" context menu for the Details window
 

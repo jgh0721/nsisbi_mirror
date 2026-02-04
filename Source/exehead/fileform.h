@@ -76,7 +76,7 @@ enum
   EW_GETTEMPFILENAME,   // GetTempFileName: 2 [output, base_dir]
 #endif
 #ifdef NSIS_SUPPORT_FILE
-  EW_EXTRACTFILE,       // File to extract: 6 [overwriteflag, output filename, compressed filedata, filedatetimelow, filedatetimehigh, allow ignore]
+  EW_EXTRACTFILE,       // File to extract: 8 [overwriteflag, output filename, compressed filedata low, compressed filedata high, filedatetimelow, filedatetimehigh, allow ignore, crc]
                         //  overwriteflag: 0x1 = no. 0x0=force, 0x2=try, 0x3=if date is newer
 #endif
 #ifdef NSIS_SUPPORT_DELETE
@@ -157,7 +157,7 @@ enum
 
 #ifdef NSIS_SUPPORT_REGISTRYFUNCTIONS
   EW_DELREG,            // DeleteRegValue/DeleteRegKey: 4, [root key(int), KeyName, ValueName, delkeyonlyifempty]. ValueName is -1 if delete key
-  EW_WRITEREG,          // Write Registry value: 5, [RootKey(int),KeyName,ItemName,ItemData,typelen]
+  EW_WRITEREG,          // Write Registry value: 7, [RootKey(int),KeyName,ItemName,ItemDataLow,ItemDataHigh,typelen,[crc]]
                         //  typelen=1 for str, 2 for dword, 3 for binary, 0 for expanded str
   EW_READREGSTR,        // ReadRegStr: 5 [output, rootkey(int), keyname, itemname, ==1?int::str]
   EW_REGENUM,           // RegEnum: 5 [output, rootkey, keyname, index, ?key:value]
@@ -178,7 +178,7 @@ enum
 #endif
 
 #ifdef NSIS_CONFIG_UNINSTALL_SUPPORT
-  EW_WRITEUNINSTALLER,  // WriteUninstaller: 3 [name, offset, icon_size]
+  EW_WRITEUNINSTALLER,  // WriteUninstaller: 6 [name, offsetlow, offsethigh, icon_size, crc icons, crc data]
 #endif
 
 #ifdef NSIS_CONFIG_LOG

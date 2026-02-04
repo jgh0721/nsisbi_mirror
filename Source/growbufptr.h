@@ -19,6 +19,8 @@
 #ifndef __GROWBUFPTR_H_
 #define __GROWBUFPTR_H_
 
+#include "Platform.h"
+
 /**
  * IGrowBufPtr is the interface to a buffer that grows as you
  * add to the buffer.

@@ -132,6 +132,9 @@ CEXEBuild::CEXEBuild(signed char pponly) :
 #endif
 
   m_target_type=TARGET_X86ANSI;
+#ifdef _WIN32
+  if (sizeof(void*) > 4) m_target_type = TARGET_AMD64; // BUGBUG: There is no instruction to select it so we force
+#endif
   build_unicode=TARGET_X86ANSI != m_target_type;
   build_lockedunicodetarget=false;
 
@@ -1017,7 +1020,7 @@ IGrowBufPtr::size_type CEXEBuild::add_db_data(const char *data, int length, crc3
   return add_db_data(&fakemap, ex_crc);
 }
 
-IGrowBufPtr::size_type CEXEBuild::add_data(const char *data, int length, IGrowBuf *dblock) // returns offset
+int CEXEBuild::add_data(const char *data, int length, IGrowBuf *dblock) // returns offset
 {
   build_compressor_set=true;
 
@@ -1405,7 +1408,7 @@ int CEXEBuild::add_entry(const entry *ent)
   return PS_OK;
 }
 
-int CEXEBuild::add_entry_direct(int which, int o0, int o1, int o2, int o3, int o4, int o5, int o6 /*o#=0*/)
+int CEXEBuild::add_entry_direct(int which, int o0, int o1, int o2, int o3, int o4, int o5 /*o#=0*/)
 {
   entry ent;
   ent.which = which;
@@ -1415,7 +1418,6 @@ int CEXEBuild::add_entry_direct(int which, int o0, int o1, int o2, int o3, int o
   ent.offsets[3] = o3;
   ent.offsets[4] = o4;
   ent.offsets[5] = o5;
-  ent.offsets[6] = o6;
   return add_entry(&ent);
 }
 
@@ -2728,7 +2730,7 @@ int CEXEBuild::write_output(void)
   fh.siginfo=FH_SIG;
 
   int installinfo_compressed;
-  UINT fd_start = 0;
+  int fd_start = 0;
 
 #ifdef NSIS_CONFIG_COMPRESSION_SUPPORT
   if (build_compress_whole)
@@ -3042,10 +3044,10 @@ int CEXEBuild::write_output(void)
 
     UINT fend = (UINT)fp.Ftell64();
 
-    fh.length_of_all_following_data=(DWORD)fp.Ftell64()-fd_start+(build_crcchk?sizeof(crc32_t):0);
+    fh.length_of_all_following_data=fend-fd_start+(build_crcchk?sizeof(crc32_t):0);
     INFO_MSG(
-      _T("%10u / %u bytes\n"),
-      (DWORD)fp.Ftell64() - fd_start,
+      _T("%10d / %d bytes\n"),
+      fend - fd_start,
       data_block_size_before_uninst + fh.length_of_header + sizeof(firstheader) + uninstall_size_full
     );
 
@@ -3096,7 +3098,7 @@ int CEXEBuild::write_output(void)
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   if (build_external_file)
   {
-    long fileend = fp.Ftell();
+    UINT fileend = (UINT)fp.Ftell64();
     UINT pc=(UINT)(((UINT64)fileend*1000)/(total_usize));
     INFO_MSG(_T("Totals:\n"));
     INFO_MSG(_T("Exe size:                 %10u / %u bytes (%u.%u%%)\n"),
@@ -3146,7 +3148,12 @@ int CEXEBuild::write_output(void)
 
       SCRIPT_MSG(_T("\nFinalize command: %") NPRIs _T("\n"),cmdstr);
       int ret = sane_system(cmdstr);
-      if (ret != 0) INFO_MSG(_T("Finalize command returned %d\n"),ret);
+      if (!check_external_exitcode(ret, cmd->cmpop, cmd->cmpval))
+      {
+        ERROR_MSG(_T("%") NPRIs _T(" %d, aborting\n"), _T("Finalize command returned"), ret);
+        return PS_ERROR;
+      }
+      if (ret != 0) INFO_MSG(_T("%") NPRIs _T(" %d\n"), _T("Finalize command returned"), ret);
       free(cmdstrbuf);
     }
   }
@@ -3211,7 +3218,7 @@ int CEXEBuild::uninstall_generate()
       PrepareHeaders(&udata);
 
       fh.length_of_header=udata.getlen();
-      intptr_t err=add_data((char*)udata.get(),udata.getlen(),&uhd);
+      int err=add_data((char*)udata.get(),udata.getlen(),&uhd);
       set_uninstall_mode(0);
       if (err < 0) return PS_ERROR;
     }
@@ -3238,7 +3245,7 @@ int CEXEBuild::uninstall_generate()
     int uns = uninstaller_writes_used;
     IGrowBufPtr::size_type uninstdata_offset = build_datablock.getlen();
     crc32_t crc_ico = 0;
-    if (add_db_data((char *)unicon_data,m_unicon_size,&crc_ico) < 0)
+    if ((intptr_t)add_db_data((char *)unicon_data,m_unicon_size,&crc_ico) < 0)
     {
       delete [] unicon_data;
       return PS_ERROR;
@@ -3405,7 +3412,7 @@ int CEXEBuild::uninstall_generate()
 #endif
 
     crc32_t crc_undata = 0;
-    if (add_db_data(&udata, &crc_undata) < 0)
+    if ((intptr_t)add_db_data(&udata, &crc_undata) < 0)
       return PS_ERROR;
 
     while (ents--)
@@ -3850,6 +3857,13 @@ int CEXEBuild::DeclaredUserVar(const TCHAR *szVarName)
 }
 
 
+int CEXEBuild::GetUnsafeUserVarIndex(LineParser &line, int token)
+{
+  TCHAR *p = line.gettoken_str(token);
+  int idx = (*p == _T('$') && *++p) ? m_UserVarNames.get(p) : -1;
+  if (idx >= 0 && m_UserVarNames.get_reference(idx) >= 0) m_UserVarNames.inc_reference(idx);
+  return idx;
+}
 int CEXEBuild::GetUserVarIndex(LineParser &line, int token)
 {
   TCHAR *p = line.gettoken_str(token);
@@ -4063,3 +4077,15 @@ void CEXEBuild::set_code_type_predefines(const TCHAR *value)
   }
 }
 
+int CEXEBuild::check_external_exitcode(int exitcode, int op, int val)
+{
+  switch(op)
+  {
+  case 0: return exitcode < val;
+  case 1: return exitcode > val;
+  case 2: return exitcode != val;
+  case 3: return exitcode == val;
+  case 4: return -1; // ignore
+  }
+  return 0;
+}

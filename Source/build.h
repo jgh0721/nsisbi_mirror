@@ -56,10 +56,6 @@
 #  include "Plugins.h"
 #endif //NSIS_CONFIG_PLUGIN_SUPPORT
 
-#ifdef NSIS_CONFIG_CRC_SUPPORT
-#  include "crc32.h"
-#endif //NSIS_CONFIG_CRC_SUPPORT
-
 #define PS_OK 0
 #define PS_EOF 1
 #define PS_ERROR 50
@@ -86,12 +82,13 @@ namespace MakensisAPI {
   };
 #ifdef _WIN32
   enum sndmsg_e {
-    QUERYHOST = WM_APP // QUERYHOST_e in wParam
-  };
-  enum QUERYHOST_e {
-    QH_OUTPUTCHARSET = 1 // return (wincodepage+1) or 0 for default (This encoding is used by stdout and the notify messages)
+    QUERYHOST = WM_APP // [0x03000000] QUERYHOST_e in wParam. MUST return 0 for unknown QUERYHOST_e values!
   };
 #endif
+  enum QUERYHOST_e {
+    QH_OUTPUTCHARSET = 1, // [0x03000000] return (wincodepage+1) or 0 for default (This encoding is used by stdout, stderr and the notify messages)
+    QH_ENABLESTDERR // [0x03001000] return 1 to output error messages to stderr or 0 to output error messages to stdout
+  };
 }
 
 #define PAGE_CUSTOM 0
@@ -269,11 +266,11 @@ class CEXEBuild {
     int page_end();
     int add_label(const TCHAR *name);
     int add_entry(const entry *ent);
-    int add_entry_direct(int which, int o0=0, int o1=0, int o2=0, int o3=0, int o4=0, int o5=0, int o6=0);
+    int add_entry_direct(int which, int o0=0, int o1=0, int o2=0, int o3=0, int o4=0, int o5=0);
     IGrowBufPtr::size_type add_db_data(IMMap *map, crc32_t *ex_crc); // returns offset
     IGrowBufPtr::size_type add_db_data(const char *data, int length, crc32_t *ex_crc); // returns offset
     IGrowBufPtr::size_type add_db_data(const char *data, size_t length, crc32_t *ex_crc) { assert(length <= 0x7FFFFFFF); return add_db_data(data, (int)length, ex_crc); }
-    IGrowBufPtr::size_type add_data(const char *data, int length, IGrowBuf *dblock); // returns offset
+    int add_data(const char *data, int length, IGrowBuf *dblock); // returns offset
     int add_string(const TCHAR *string, int process=1, UINT codepage=-2); // returns offset (in string table)
     int add_asciistring(const TCHAR *string, int process=1); // For hardcoded 7bit/ASCII strings
     int add_intstring(const int i); // returns offset in stringblock
@@ -294,7 +291,7 @@ class CEXEBuild {
     IGrowBufPtr::size_type datablock_optimize(IGrowBufPtr::size_type start_offset, int first_int);
     bool datablock_finddata(IMMap&mmap, IGrowBufPtr::size_type mmstart, int size, IGrowBufPtr::size_type*ofs);
 #ifdef NSIS_CONFIG_CRC_SUPPORT
-    bool CEXEBuild::datablock_crcdata(IMMap *in, IGrowBufPtr::size_type start, int len, crc32_t *ex_crc);
+    bool datablock_crcdata(IMMap *in, IGrowBufPtr::size_type start, int len, crc32_t *ex_crc);
 #endif //NSIS_CONFIG_CRC_SUPPORT
     void printline(int l);
     int process_jump(LineParser &line, int wt, int *offs);
@@ -417,6 +414,7 @@ class CEXEBuild {
     int disable_window_icon;
 
     // User variables stuff
+    int GetUnsafeUserVarIndex(LineParser &line, int token);
     int GetUserVarIndex(LineParser &line, int token);
     // Added by ramon 3 jun 2003
     UserVarsStringList m_UserVarNames;
@@ -455,8 +453,10 @@ class CEXEBuild {
     struct postbuild_cmd
     {
       struct postbuild_cmd*next;
+      int cmpop, cmpval;
       TCHAR cmd[1];
     } *postbuild_cmds;
+    int check_external_exitcode(int exitcode, int op, int val);
 
     TCHAR build_packname[1024], build_packcmd[1024];
     int build_overwrite, build_last_overwrite, build_crcchk,

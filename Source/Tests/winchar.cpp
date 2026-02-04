@@ -28,7 +28,6 @@ class WinCharTest : public CppUnit::TestFixture {
 
 public:
   void setUp() {
-    NSISRT_Initialize();
   }
 
   void testFromTchar() {
