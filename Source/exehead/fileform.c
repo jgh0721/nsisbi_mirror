@@ -209,13 +209,9 @@ const TCHAR * NSISCALL loadHeaders(int cl_flags)
   mystrcpy(state_exe_file, trimslashtoend(state_exe_directory));
 
   {
-#if _MSC_VER >= 1300 // mingw workaround for GetFileSizeEx not found error
+    // mingw32 has been deprecated, use mingw-w64
     LARGE_INTEGER size;
     if (!GetFileSizeEx(db_hFile, &size)) return _LANG_INVALIDCRC;
-#else
-    ULARGE_INTEGER size;
-    if (!(size.LowPart = GetFileSize(db_hFile, &size.HighPart))) return _LANG_INVALIDCRC;
-#endif
     left = m_length = (DWORD)(size.QuadPart & 0xffffffff);
   }
   while (left > 0)

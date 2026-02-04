@@ -4292,10 +4292,12 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
             cmdname,line.gettoken_str(1),line.gettoken_str(2),line.gettoken_str(3),line.gettoken_str(4));
           if (multisz && !build_unicode) for (int p1=0, p2=p1; p1 < data_len; data_len--) data[p1++]=data[p2], p2+=2; // BUGBUG: Should convert each string from UTF-16 to DBCS but only exehead knows the codepage, limited to ASCII for now.
           crc32_t crc = 0;
-          IGrowBufPtr::size_type offset = add_db_data(data,data_len,&crc);
-          if ((intptr_t)offset < 0) return PS_ERROR;
-          ent.offsets[3]=(DWORD)offset;
-          ent.offsets[4]=(DWORD)(offset>>32);
+          IGrowBuf64::size_type offset = add_db_data(data,data_len,&crc);
+          if (offset < 0) return PS_ERROR;
+          DB_OFFSET off;
+          off.QuadPart = offset;
+          ent.offsets[3]=off.LowPart;
+          ent.offsets[4]=off.HighPart;
           ent.offsets[5]=REG_BINARY, ent.offsets[6]=none?REG_NONE:multisz?REG_MULTI_SZ:REG_BINARY;
           ent.offsets[7]=FIX_ENDIAN_INT32(crc);
         }
@@ -4993,7 +4995,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
       }
 
       tstring dllName = get_file_name(dllPath);
-      IGrowBufPtr::size_type data_handle = m_pPlugins->GetDllDataHandle(!!uninstall_mode, command);
+      IGrowBuf64::size_type data_handle = m_pPlugins->GetDllDataHandle(!!uninstall_mode, command);
       crc32_t crc = m_pPlugins->GetDllCRCValue(!!uninstall_mode, command);
       int ret;
 
@@ -5008,7 +5010,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
       wsprintf(tempDLL, _T("$PLUGINSDIR\\%") NPRIs, dllName.c_str()); // DLL name on the end-users machine
 
       // Add the DLL to the installer
-      if ((intptr_t)data_handle == -1)
+      if (data_handle == -1)
       {
         int files_added;
         const int old_build_allowskipfiles=build_allowskipfiles;
@@ -5040,12 +5042,14 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
         DefineInnerLangString(NLF_ERR_WRITING);
         DefineInnerLangString(NLF_EXTRACT);
         DefineInnerLangString(NLF_CANT_WRITE);
+        DB_OFFSET off;
+        off.QuadPart = data_handle;
 
         ent.offsets[0]=1; // overwrite off
         ent.offsets[0]|=(MB_RETRYCANCEL|MB_ICONSTOP|(IDCANCEL<<21))<<3;
         ent.offsets[1]=add_string(tempDLL);
-        ent.offsets[2]=(DWORD)data_handle;
-        ent.offsets[3]=(DWORD)(data_handle>>32);
+        ent.offsets[2]=off.LowPart;
+        ent.offsets[3]=off.HighPart;
         ent.offsets[4]=0xffffffff;
         ent.offsets[5]=0xffffffff;
         ent.offsets[6]=DefineInnerLangString(NLF_FILE_ERROR);
@@ -5130,7 +5134,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
 }
 
 #ifdef NSIS_SUPPORT_FILE
-int CEXEBuild::do_add_file(const TCHAR *lgss, int attrib, int recurse, int *total_files, const TCHAR *name_override, int generatecode, IGrowBufPtr::size_type *data_handle, crc32_t *pcrc, const set<tstring>& excluded, const tstring& basedir, bool dir_created)
+int CEXEBuild::do_add_file(const TCHAR *lgss, int attrib, int recurse, int *total_files, const TCHAR *name_override, int generatecode, IGrowBuf64::size_type *data_handle, crc32_t *pcrc, const set<tstring>& excluded, const tstring& basedir, bool dir_created)
 {
   assert(!name_override || !recurse);
 
@@ -5231,7 +5235,7 @@ int CEXEBuild::do_add_file(const TCHAR *lgss, int attrib, int recurse, int *tota
   return PS_OK;
 }
 
-int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, const TCHAR *name_override, int generatecode, IGrowBufPtr::size_type *data_handle, crc32_t *pcrc) {
+int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, const TCHAR *name_override, int generatecode, IGrowBuf64::size_type *data_handle, crc32_t *pcrc) {
   tstring newfn_s = dir + PLATFORM_PATH_SEPARATOR_C + file;
   const TCHAR *newfn = newfn_s.c_str();
   const TCHAR *filename = file.c_str();
@@ -5291,7 +5295,7 @@ int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, con
     if (build_compress) SCRIPT_MSG(_T(" [compress]"));
   fflush(stdout);
   TCHAR buf[1024];
-  IGrowBufPtr::size_type last_build_datablock_used=getcurdbsize();
+  IGrowBuf64::size_type last_build_datablock_used=getcurdbsize();
   entry ent={0,};
   if (generatecode)
   {
@@ -5323,12 +5327,14 @@ int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, con
     }
   }
   crc32_t crc = 0;
-  IGrowBufPtr::size_type db_offset=add_db_data(&mmap, &crc);
+  IGrowBuf64::size_type db_offset=add_db_data(&mmap, &crc);
   mmap.clear();
-  if ((intptr_t)db_offset < 0) return PS_ERROR;
+  if (db_offset < 0) return PS_ERROR;
+  DB_OFFSET off;
+  off.QuadPart = db_offset;
 
-  ent.offsets[2]=(DWORD)db_offset;
-  ent.offsets[3]=(DWORD)(db_offset>>32);
+  ent.offsets[2]=off.LowPart;
+  ent.offsets[3]=off.HighPart;
   ent.offsets[7]=FIX_ENDIAN_INT32(crc);
 
   if (data_handle)
@@ -5338,7 +5344,7 @@ int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, con
     *pcrc = ent.offsets[7];
 
   {
-    IGrowBufPtr::size_type s=getcurdbsize()-last_build_datablock_used;
+    IGrowBuf64::size_type s=getcurdbsize()-last_build_datablock_used;
     if (s) s-=4;
     if (s != len)
       SCRIPT_MSG(_T(" %d/%d bytes\n"),s,len);
@@ -5348,18 +5354,18 @@ int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, con
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
     if (!!build_external_file) // basically, not "off"
     {
-      if (getcurdbsize() > IGrowBufPtr::getlimit())
+      if (getcurdbsize() > IGrowBuf64::getlimit())
       {
-        ERROR_MSG(_T("%") NPRIs _T("File: failed to add file, datablock bigger than external file output limit (%d") _T("%") NPRIs _T("B).\n"),generatecode?_T(""):_T("Reserve"), IGrowBufPtr::islimited() ? 2 : 8, IGrowBufPtr::islimited() ? _T("G") : _T("E"));
+        ERROR_MSG(_T("%") NPRIs _T("File: failed to add file, datablock bigger than external file output limit (8EB).\n"),generatecode?_T(""):_T("Reserve"));
         return PS_ERROR;
       }
 	  }
     else
 #endif//NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
     {
-      if (getcurdbsize() > (IGrowBufPtr::islimited() ? 0x7fffffff : 0xffffffff))
+      if (getcurdbsize() > 0xffffffff)
       {
-        ERROR_MSG(_T("%") NPRIs _T("File: failed to add file, exehead datablock bigger than file output limit (%dGB).\n"),generatecode?_T(""):_T("Reserve"), IGrowBufPtr::islimited() ? 2 : 4);
+        ERROR_MSG(_T("%") NPRIs _T("File: failed to add file, exehead datablock bigger than file output limit (4GB).\n"),generatecode?_T(""):_T("Reserve"));
         return PS_ERROR;
       }
     }

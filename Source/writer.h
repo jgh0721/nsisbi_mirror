@@ -21,7 +21,7 @@
 
 #include "exehead/config.h"
 #include "growbuf.h"
-#include "growbufptr.h"
+#include "growbuf64.h"
 #include "crc32.h"
 #include <stdio.h>
 #include "tchar.h"
@@ -48,9 +48,10 @@ public:
   virtual void write_int_array(const int i[], const size_t len);
   virtual void write_string(const TCHAR *s, size_t size);
   virtual void write_growbuf(const IGrowBuf *b);
-  virtual void write_growbufptr(const IGrowBufPtr *b);
+  virtual void write_growbuf64(const IGrowBuf64 *b);
 
-  virtual void write_data(const void *data, const size_t size) = 0;
+  virtual void write_data(const void *data, const UINT32 size) = 0;
+  //virtual void write_data(const void *data, const UINT64 size);
   virtual const writer_target_info& get_target_info() const { return m_ti; }
 protected:
   writer_target_info m_ti;
@@ -71,19 +72,20 @@ public:
   typedef IGrowBuf sink_type;
   growbuf_writer_sink(sink_type *buf, const writer_target_info&ti) : writer_sink(ti), m_buf(buf) {  }
 
-  virtual void write_data(const void *data, const size_t size);
+  virtual void write_data(const void *data, const UINT32 size);
 
 private:
   sink_type *m_buf;
 
 };
 
-class growbufptr_writer_sink : public writer_sink {
+class growbuf64_writer_sink : public writer_sink {
 public:
-  typedef IGrowBufPtr sink_type;
-  growbufptr_writer_sink(sink_type *buf, const writer_target_info&ti) : writer_sink(ti), m_buf(buf) {  }
+  typedef IGrowBuf64 sink_type;
+  growbuf64_writer_sink(sink_type *buf, const writer_target_info&ti) : writer_sink(ti), m_buf(buf) {  }
 
-  virtual void write_data(const void *data, const size_t size);
+  virtual void write_data(const void *data, const UINT32 size);
+//  virtual void write_data(const void *data, const UINT64 size);
 
 private:
   sink_type *m_buf;
@@ -94,7 +96,7 @@ class file_writer_sink : public writer_sink {
 public:
   file_writer_sink(FILE *fp, const writer_target_info&ti) : writer_sink(ti), m_fp(fp) {}
 
-  virtual void write_data(const void *data, const size_t size);
+  virtual void write_data(const void *data, const UINT32 size);
 
 private:
   FILE *m_fp;
@@ -106,7 +108,7 @@ class crc_writer_sink : public writer_sink {
 public:
   crc_writer_sink(crc32_t *crc) : writer_sink(writer_target_info()), m_crc(crc) {}
 
-  virtual void write_data(const void *data, const size_t size);
+  virtual void write_data(const void *data, const UINT32 size);
 
 private:
   crc32_t *m_crc;

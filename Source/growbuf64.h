@@ -1,5 +1,5 @@
 /*
- * growbufptr.h
+ * growbuf64.h
  * 
  * This file is a part of NSIS.
  * 
@@ -16,22 +16,29 @@
  * Unicode support by Jim Park -- 08/22/2007
  */
 
-#ifndef __GROWBUFPTR_H_
-#define __GROWBUFPTR_H_
+#ifndef __GROWBUF64_H_
+#define __GROWBUF64_H_
 
 #include "Platform.h"
+
+typedef union _DB_OFFSET {
+  struct {
+    UINT32 LowPart;
+    INT32 HighPart;
+  };
+  INT64 QuadPart;
+} DB_OFFSET, *PDB_OFFSET;
 
 /**
  * IGrowBufPtr is the interface to a buffer that grows as you
  * add to the buffer.
  */
-class IGrowBufPtr
+class IGrowBuf64
 {
   public:
-    typedef size_t size_type;
-		static size_type islimited() { return sizeof(size_type) < 8; }
-		static size_type getlimit() { return islimited() ? (size_type)0x7fffffff : (size_type)0x7fffffffffffffff; }
-    virtual ~IGrowBufPtr() {}
+    typedef INT64 size_type;
+		static size_type getlimit() { return (size_type)0x7fffffffffffffff; }
+    virtual ~IGrowBuf64() {}
 
     /**
      * Add data to the buffer.
@@ -39,7 +46,7 @@ class IGrowBufPtr
      * @param len Size of the data in bytes.
      * @return the previous logical size in bytes before the addition.
      */
-    virtual size_type add(const void *data, size_type len)=0;
+    virtual size_type add(const void *data, size_t len)=0;
 
     /**
      * Resizes the buffer to hold the number of bytes specified.
@@ -63,15 +70,15 @@ class IGrowBufPtr
 /**
  * GrowBuf implements IGrowBuf and grows in 32K chunks.
  */
-class GrowBufPtr : public IGrowBufPtr
+class GrowBuf64 : public IGrowBuf64
 {
   private: // don't copy instances
-    GrowBufPtr(const GrowBufPtr&);
-    void operator=(const GrowBufPtr&);
+    GrowBuf64(const GrowBuf64&);
+    void operator=(const GrowBuf64&);
 
   public:
-    GrowBufPtr();
-    virtual ~GrowBufPtr();
+    GrowBuf64();
+    virtual ~GrowBuf64();
 
     /**
      * Set whether to zero out buffer
@@ -85,7 +92,7 @@ class GrowBufPtr : public IGrowBufPtr
      * @param len Size of the data in bytes.
      * @return the previous logical size in bytes before the addition.
      */
-    size_type add(const void *data, size_type len);
+    size_type add(const void *data, size_t len);
 
     /**
      * Resizes the buffer to hold the number of bytes specified.
@@ -107,7 +114,7 @@ class GrowBufPtr : public IGrowBufPtr
      */
     void *get() const;
 
-    void swap(GrowBufPtr&other);
+    void swap(GrowBuf64&other);
 
   private:
     void *m_s;    /* the storage buffer */
@@ -123,9 +130,9 @@ class GrowBufPtr : public IGrowBufPtr
  * TinyGrowBuf is a derived class that grows the buffer
  * in tiny increments.
  */
-class TinyGrowBufPtr : public GrowBufPtr {
+class TinyGrowBuf64 : public GrowBuf64 {
   public:
-    TinyGrowBufPtr() : GrowBufPtr() { m_bs=1024; }
+    TinyGrowBuf64() : GrowBuf64() { m_bs=1024; }
 };
 
 #endif

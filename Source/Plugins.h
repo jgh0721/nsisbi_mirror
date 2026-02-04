@@ -21,7 +21,7 @@
 #include <map>
 #include <set>
 #include "tstring.h"
-#include "growbufptr.h"
+#include "growbuf64.h"
 #include "crc32.h"
 
 namespace STLHelpers 
@@ -56,9 +56,9 @@ class Plugins
     bool IsPluginCommand(const tstring& command) const;
     bool IsKnownPlugin(const tstring& token) const;
     bool GetCommandInfo(const tstring&command, tstring&canoniccmd, tstring&dllPath);
-    IGrowBufPtr::size_type GetDllDataHandle(bool uninst, const tstring& command) const;
+    IGrowBuf64::size_type GetDllDataHandle(bool uninst, const tstring& command) const;
     crc32_t GetDllCRCValue(bool uninst, const tstring& command) const;
-    void SetDllDataHandle(bool uninst, tstring&canoniccmd, IGrowBufPtr::size_type dataHandle, crc32_t crc);
+    void SetDllDataHandle(bool uninst, tstring&canoniccmd, IGrowBuf64::size_type dataHandle, crc32_t crc);
     static bool IsPluginCallSyntax(const tstring& token);
 
   private: // methods
@@ -68,8 +68,8 @@ class Plugins
   private: // data members
     std::set<tstring, strnocasecmp> m_commands;
     std::map<tstring, tstring, strnocasecmp> m_dllname_to_path;
-    std::map<tstring, IGrowBufPtr::size_type, strnocasecmp> m_dllname_to_inst_datahandle;
-    std::map<tstring, IGrowBufPtr::size_type, strnocasecmp> m_dllname_to_unst_datahandle;
+    std::map<tstring, IGrowBuf64::size_type, strnocasecmp> m_dllname_to_inst_datahandle;
+    std::map<tstring, IGrowBuf64::size_type, strnocasecmp> m_dllname_to_unst_datahandle;
     std::map<tstring, crc32_t, strnocasecmp> m_dllname_to_inst_crc;
     std::map<tstring, crc32_t, strnocasecmp> m_dllname_to_unst_crc;
     std::set<tstring, strnocasecmp> m_dllname_conflicts;

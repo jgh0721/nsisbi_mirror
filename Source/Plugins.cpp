@@ -25,7 +25,7 @@
 #include "Platform.h"
 #include "util.h"
 #include "ResourceEditor.h"
-#include "growbufptr.h"
+#include "growbuf64.h"
 
 #include "dirreader.h"
 
@@ -206,13 +206,13 @@ void Plugins::GetExports(const tstring &pathToDll, bool pe64, bool displayInfo)
   }
 }
 
-IGrowBufPtr::size_type Plugins::GetDllDataHandle(bool uninst, const tstring& command) const
+IGrowBuf64::size_type Plugins::GetDllDataHandle(bool uninst, const tstring& command) const
 {
   const tstring dllname = GetDllName(command);
   if (uninst)
-    return get_paired_value(m_dllname_to_unst_datahandle, dllname, (IGrowBufPtr::size_type)-1);
+    return get_paired_value(m_dllname_to_unst_datahandle, dllname, (IGrowBuf64::size_type)-1);
   else
-    return get_paired_value(m_dllname_to_inst_datahandle, dllname, (IGrowBufPtr::size_type)-1);
+    return get_paired_value(m_dllname_to_inst_datahandle, dllname, (IGrowBuf64::size_type)-1);
 }
 
 crc32_t Plugins::GetDllCRCValue(bool uninst, const tstring& command) const
@@ -224,7 +224,7 @@ crc32_t Plugins::GetDllCRCValue(bool uninst, const tstring& command) const
     return get_paired_value(m_dllname_to_inst_crc, dllname, -1);
 }
 
-void Plugins::SetDllDataHandle(bool uninst, tstring&canoniccmd, IGrowBufPtr::size_type dataHandle, crc32_t crc)
+void Plugins::SetDllDataHandle(bool uninst, tstring&canoniccmd, IGrowBuf64::size_type dataHandle, crc32_t crc)
 {
   const tstring dllname = GetDllName(canoniccmd);
   if (uninst)
@@ -237,8 +237,8 @@ void Plugins::SetDllDataHandle(bool uninst, tstring&canoniccmd, IGrowBufPtr::siz
 
 bool Plugins::DllHasDataHandle(const tstring& dllnamelowercase) const
 {
-  IGrowBufPtr::size_type h = GetDllDataHandle(false, dllnamelowercase);
-  if (-1 == (intptr_t)h) h = GetDllDataHandle(true, dllnamelowercase);
+  IGrowBuf64::size_type h = GetDllDataHandle(false, dllnamelowercase);
+  if (-1 == h) h = GetDllDataHandle(true, dllnamelowercase);
   return -1 != h;
 }
 

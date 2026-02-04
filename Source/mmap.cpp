@@ -113,13 +113,15 @@ int MMapFile::setfile(int hFile, DWORD dwSize)
 #endif
     return 0;
 
-  m_iSize = (int) dwSize;
+  m_iSize = dwSize;
 
   if (m_iSize <= 0)
     return 0;
 
 #ifdef _WIN32
-  m_hFileMap = CreateFileMapping(m_hFile, NULL, PAGE_READONLY, (DWORD)(m_iSize>>32), (DWORD)m_iSize, NULL);
+  //DB_OFFSET off;
+  //off.QuadPart = m_iSize;
+  m_hFileMap = CreateFileMapping(m_hFile, NULL, PAGE_READONLY, 0 /*off.HighPart*/, dwSize/*off.LowPart*/, NULL);
 
   if (!m_hFileMap)
     return 0;
@@ -130,7 +132,7 @@ int MMapFile::setfile(int hFile, DWORD dwSize)
   return 1;
 }
 
-void MMapFile::resize(IGrowBufPtr::size_type newsize)
+void MMapFile::resize(IGrowBuf64::size_type newsize)
 {
   release();
 
@@ -168,12 +170,14 @@ void MMapFile::resize(IGrowBufPtr::size_type newsize)
 
     if (m_hFile != INVALID_HANDLE_VALUE)
     {
+      DB_OFFSET off;
+      off.QuadPart = m_iSize;
       m_hFileMap = CreateFileMapping(
         m_hFile,
         NULL,
         m_bReadOnly ? PAGE_READONLY : PAGE_READWRITE,
-        (DWORD)(m_iSize>>32),
-        (DWORD)m_iSize,
+        off.HighPart,
+        off.LowPart,
         NULL
       );
     }
@@ -227,24 +231,24 @@ void MMapFile::resize(IGrowBufPtr::size_type newsize)
   }
 }
 
-IGrowBufPtr::size_type MMapFile::getsize() const
+IGrowBuf64::size_type MMapFile::getsize() const
 {
   return m_iSize;
 }
 
-void *MMapFile::get(IGrowBufPtr::size_type offset, IGrowBufPtr::size_type size) const
+void *MMapFile::get(IGrowBuf64::size_type offset, IGrowBuf64::size_type size) const
 {
   return get(offset, &size);
 }
 
-void *MMapFile::get(IGrowBufPtr::size_type offset, IGrowBufPtr::size_type *sizep) const
+void *MMapFile::get(IGrowBuf64::size_type offset, IGrowBuf64::size_type *sizep) const
 {
   if (!sizep)
     return NULL;
 
   assert(!m_pView);
 
-  size_t size = *sizep;
+  IGrowBuf64::size_type size = *sizep;
 
   if (!m_iSize || offset + size > m_iSize)
   {
@@ -257,11 +261,13 @@ void *MMapFile::get(IGrowBufPtr::size_type offset, IGrowBufPtr::size_type *sizep
   }
 
   // fix offset
-  size_t alignedoffset = offset - (offset % m_iAllocationGranularity);
+  IGrowBuf64::size_type alignedoffset = offset - (offset % m_iAllocationGranularity);
   size += offset - alignedoffset;
 
 #ifdef _WIN32
-  m_pView = MapViewOfFile(m_hFileMap, m_bReadOnly ? FILE_MAP_READ : FILE_MAP_WRITE, (DWORD)(alignedoffset>>32), (DWORD)alignedoffset, size);
+  DB_OFFSET off;
+  off.QuadPart = alignedoffset;
+  m_pView = MapViewOfFile(m_hFileMap, m_bReadOnly ? FILE_MAP_READ : FILE_MAP_WRITE, off.HighPart, off.LowPart, (SIZE_T)size);
 #else
   m_pView = mmap(0, size, m_bReadOnly ? PROT_READ : PROT_READ | PROT_WRITE, MAP_SHARED, m_hFileDesc, alignedoffset);
   m_iMappedSize = *sizep = size;
@@ -284,12 +290,12 @@ void *MMapFile::get(IGrowBufPtr::size_type offset, IGrowBufPtr::size_type *sizep
   return (void *)((char *)m_pView + offset - alignedoffset);
 }
 
-void *MMapFile::getmore(IGrowBufPtr::size_type offset, IGrowBufPtr::size_type size) const
+void *MMapFile::getmore(IGrowBuf64::size_type offset, IGrowBuf64::size_type size) const
 {
   void *pView;
   void *pViewBackup = m_pView;
 #ifndef _WIN32
-  size_t iMappedSizeBackup = m_iMappedSize;
+  IGrowBuf64::size_type iMappedSizeBackup = m_iMappedSize;
 #endif
   m_pView = 0;
   pView = get(offset, size);
@@ -354,29 +360,29 @@ void MMapFake::set(const char *pMem, size_t iSize)
   m_iSize = iSize;
 }
 
-size_t MMapFake::getsize() const
+IGrowBuf64::size_type MMapFake::getsize() const
 {
   return m_iSize;
 }
 
-void *MMapFake::get(size_t offset, size_t size) const
+void *MMapFake::get(IGrowBuf64::size_type offset, IGrowBuf64::size_type size) const
 {
   return get(offset, &size);
 }
 
-void *MMapFake::get(size_t offset, size_t *size) const
+void *MMapFake::get(IGrowBuf64::size_type offset, IGrowBuf64::size_type *size) const
 {
   if (!size || (offset + *size > m_iSize))
     return NULL;
   return (void *)(m_pMem + offset);
 }
 
-void *MMapFake::getmore(size_t offset, size_t size) const
+void *MMapFake::getmore(IGrowBuf64::size_type offset, IGrowBuf64::size_type size) const
 {
   return get(offset, size);
 }
 
-void MMapFake::resize(size_t n) {}
+void MMapFake::resize(IGrowBuf64::size_type n) {}
 void MMapFake::release() {}
 void MMapFake::release(void *p, size_t size) {}
 void MMapFake::clear() {}
@@ -398,7 +404,7 @@ MMapBuf::~MMapBuf()
   m_fm.release();
 }
 
-size_t MMapBuf::add(const void *data, size_t len) 
+IGrowBuf64::size_type MMapBuf::add(const void *data, size_t len) 
 { 
   if (len <= 0) return 0;
   if (getlen() > INT_MAX) return 0;
@@ -413,11 +419,11 @@ void MMapBuf::setro(BOOL bRO)
   m_fm.setro(bRO);
 }
 
-void MMapBuf::resize(size_t newlen)
+void MMapBuf::resize(IGrowBuf64::size_type newlen)
 {
   if (!m_gb_u && newlen < (16 << 20)) // still in db mode
   {
-    m_gb.resize((int)newlen);
+    m_gb.resize(newlen);
     return;
   }
 
@@ -428,29 +434,29 @@ void MMapBuf::resize(size_t newlen)
   if (newlen > m_alloc)
   {
     m_alloc = newlen + (16 << 20); // add 16mb to top of mapping
-    if (m_alloc > (sizeof(size_t) > 4 ? 0x7fffffffffffffff : 0x7fffffff)) // we've hit a signed integer overflow
-        m_alloc = (sizeof(size_t) > 4 ? 0x7fffffffffffffff : 0x7fffffff);
+    if (m_alloc > 0x7fffffffffffffff) // we've hit a signed integer overflow
+        m_alloc = 0x7fffffffffffffff;
 
     m_fm.resize(m_alloc);
 
     if (m_gb.getlen())
     {
-      memcpy(m_fm.get(0, m_gb.getlen()), m_gb.get(), m_gb.getlen());
-      m_fm.flush(m_gb.getlen());
+      memcpy(m_fm.get(0, m_gb.getlen()), m_gb.get(), (size_t)m_gb.getlen());
+      m_fm.flush((size_t)m_gb.getlen());
       m_fm.release();
       m_gb.resize(0);
     }
   }
 }
 
-size_t MMapBuf::getsize() const
+IGrowBuf64::size_type MMapBuf::getsize() const
 {
   if (m_gb_u)
     return m_fm.getsize();
   return m_gb.getlen();
 }
 
-size_t MMapBuf::getlen() const
+IGrowBuf64::size_type MMapBuf::getlen() const
 {
   if (m_gb_u)
     return m_used;
@@ -462,22 +468,22 @@ void *MMapBuf::get() const
   return get(0, m_alloc);
 }
 
-void *MMapBuf::get(size_t offset, size_t *sizep) const
+void *MMapBuf::get(IGrowBuf64::size_type offset, IGrowBuf64::size_type *sizep) const
 {
   if (!sizep)
     return NULL;
-  size_t size = *sizep;
+  IGrowBuf64::size_type size = *sizep;
   return get(offset, size);
 }
 
-void *MMapBuf::get(size_t offset, size_t size) const
+void *MMapBuf::get(IGrowBuf64::size_type offset, IGrowBuf64::size_type size) const
 {
   if (m_gb_u)
     return m_fm.get(offset, size);
   return (void *) ((char *) m_gb.get() + offset);
 }
 
-void *MMapBuf::getmore(size_t offset, size_t size) const
+void *MMapBuf::getmore(IGrowBuf64::size_type offset, IGrowBuf64::size_type size) const
 {
   if (m_gb_u)
     return m_fm.getmore(offset, size);

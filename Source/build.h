@@ -301,11 +301,11 @@ class CEXEBuild {
     TCHAR m_templinebuf[MAX_LINELENGTH]; // Buffer used by parseScript() & doCommand(), not recursion safe!
 
     int do_add_file(const TCHAR *lgss, int attrib, int recurse, int *total_files, const TCHAR 
-      *name_override=0, int generatecode=1, IGrowBufPtr::size_type *data_handle=0, crc32_t *pcrc=0,
+      *name_override=0, int generatecode=1, IGrowBuf64::size_type *data_handle=0, crc32_t *pcrc=0,
       const std::set<tstring>& excluded=std::set<tstring>(), 
       const tstring& basedir=tstring(_T("")), bool dir_created=false);
     int add_file(const tstring& dir, const tstring& file, int attrib, const TCHAR 
-      *name_override, int generatecode, IGrowBufPtr::size_type *data_handle, crc32_t *pcrc);
+      *name_override, int generatecode, IGrowBuf64::size_type *data_handle, crc32_t *pcrc);
     int do_add_file_create_dir(const tstring& local_dir, const tstring& dir, int attrib=0);
 
     GrowBuf m_linebuild; // used for concatenating lines
@@ -354,7 +354,7 @@ class CEXEBuild {
     int set_target_architecture_data();
     int change_target_architecture(TARGETTYPE tt);
     void set_code_type_predefines(const TCHAR *value = NULL);
-    IGrowBufPtr::size_type getcurdbsize();
+    IGrowBuf64::size_type getcurdbsize();
     int add_section(const TCHAR *secname, const TCHAR *defname, int expand=0);
     int section_end();
     int add_function(const TCHAR *funname);
@@ -367,9 +367,9 @@ class CEXEBuild {
     int add_label(const TCHAR *name);
     int add_entry(const entry *ent);
     int add_entry_direct(int which, int o0=0, int o1=0, int o2=0, int o3=0, int o4=0, int o5=0, int o6=0, int o7=0);
-    IGrowBufPtr::size_type add_db_data(IMMap *map, crc32_t *ex_crc); // returns offset
-    IGrowBufPtr::size_type add_db_data(const char *data, int length, crc32_t *ex_crc); // returns offset
-    IGrowBufPtr::size_type add_db_data(const char *data, size_t length, crc32_t *ex_crc) { assert(length <= 0x7FFFFFFF); return add_db_data(data, (int)length, ex_crc); }
+    IGrowBuf64::size_type add_db_data(IMMap *map, crc32_t *ex_crc); // returns offset
+    IGrowBuf64::size_type add_db_data(const char *data, int length, crc32_t *ex_crc); // returns offset
+    IGrowBuf64::size_type add_db_data(const char *data, size_t length, crc32_t *ex_crc) { assert(length <= 0x7FFFFFFF); return add_db_data(data, (int)length, ex_crc); }
     int add_data(const char *data, int length, IGrowBuf *dblock); // returns offset
     int add_string(const TCHAR *string, int process=1, UINT codepage=-2); // returns offset (in string table)
     int add_asciistring(const TCHAR *string, int process=1); // For hardcoded 7bit/ASCII strings
@@ -389,10 +389,10 @@ class CEXEBuild {
 #endif //NSIS_CONFIG_PLUGIN_SUPPORT
 
     // build.cpp functions used mostly within build.cpp
-    IGrowBufPtr::size_type datablock_optimize(IGrowBufPtr::size_type start_offset, int first_int);
-    bool datablock_finddata(IMMap&mmap, IGrowBufPtr::size_type mmstart, int size, IGrowBufPtr::size_type*ofs);
+    IGrowBuf64::size_type datablock_optimize(IGrowBuf64::size_type start_offset, int first_int);
+    bool datablock_finddata(IMMap&mmap, IGrowBuf64::size_type mmstart, int size, IGrowBuf64::size_type*ofs);
 #ifdef NSIS_CONFIG_CRC_SUPPORT
-    bool datablock_crcdata(IMMap *in, IGrowBufPtr::size_type start, int len, crc32_t *ex_crc);
+    bool datablock_crcdata(IMMap *in, IGrowBuf64::size_type start, int len, crc32_t *ex_crc);
 #endif //NSIS_CONFIG_CRC_SUPPORT
     void printline(int l);
     int process_jump(LineParser &line, int wt, int *offs);
@@ -620,12 +620,12 @@ class CEXEBuild {
     // don't forget to update the cache after updating the datablock
     // see datablock_optimize for an example
     MMapBuf build_datablock, ubuild_datablock;
-    TinyGrowBufPtr build_datablock_cache, ubuild_datablock_cache;
-    IGrowBufPtr *cur_datablock, *cur_datablock_cache;
+    TinyGrowBuf64 build_datablock_cache, ubuild_datablock_cache;
+    IGrowBuf64 *cur_datablock, *cur_datablock_cache;
     struct cached_db_size
     {
       int first_int; // size | (compressed ? 0x80000000 : 0)
-      IGrowBufPtr::size_type start_offset;
+      IGrowBuf64::size_type start_offset;
     };
 
     int build_filebuflen;

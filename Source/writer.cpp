@@ -19,7 +19,7 @@
 #include "exehead/config.h"
 #include "writer.h"
 #include "growbuf.h"
-#include "growbufptr.h"
+#include "growbuf64.h"
 #include "util.h"
 #include <string.h>
 #include <stdlib.h>
@@ -28,7 +28,7 @@
 
 void writer_sink::write_byte(const unsigned char b)
 {
-  write_data(&b, 1);
+  write_data(&b, (UINT32)1);
 }
 
 void writer_sink::write_short(const short s)
@@ -80,7 +80,7 @@ void writer_sink::write_string(const TCHAR *s, size_t size)
     char *wb = new char[size];
     memset(wb, 0, size);
     WideCharToMultiByte(CP_ACP, 0, s, -1, wb, (int)size, NULL, NULL);
-    write_data(wb, size);
+    write_data(wb, (UINT32)size);
     delete [] wb;
  }
 #else
@@ -95,12 +95,12 @@ void writer_sink::write_string(const TCHAR *s, size_t size)
 
 void writer_sink::write_growbuf(const IGrowBuf *b)
 {
-  write_data(b->get(), b->getlen());
+  write_data(b->get(), (UINT32)b->getlen());
 }
 
-void writer_sink::write_growbufptr(const IGrowBufPtr *b)
+void writer_sink::write_growbuf64(const IGrowBuf64 *b)
 {
-  write_data(b->get(), b->getlen());
+  write_data(b->get(), (UINT32)b->getlen());
 }
 
 namespace hlp {
@@ -108,17 +108,22 @@ namespace hlp {
   template<class T> static inline bool issigned(const T&t) { return issigned<T>(); }
 }
 
-void growbuf_writer_sink::write_data(const void *data, const size_t size)
+void growbuf_writer_sink::write_data(const void *data, const UINT32 size)
 {
   m_buf->add(data, (sink_type::size_type)size);
 }
 
-void growbufptr_writer_sink::write_data(const void *data, const size_t size)
+void growbuf64_writer_sink::write_data(const void *data, const UINT32 size)
 {
-  m_buf->add(data, (sink_type::size_type)size);
+  m_buf->add(data, size);
 }
 
-void file_writer_sink::write_data(const void *data, const size_t size)
+/*void growbuf64_writer_sink::write_data(const void *data, const UINT64 size)
+{
+  m_buf->add(data, (size_t)size);
+}
+*/
+void file_writer_sink::write_data(const void *data, const UINT32 size)
 {
   if (fwrite(data, 1, size, m_fp) != size)
   {
@@ -129,7 +134,7 @@ void file_writer_sink::write_data(const void *data, const size_t size)
 #ifdef NSIS_CONFIG_CRC_SUPPORT
 #include "crc32.h"
 
-void crc_writer_sink::write_data(const void *data, const size_t size)
+void crc_writer_sink::write_data(const void *data, const UINT32 size)
 {
   *m_crc = CRC32(*m_crc, (const unsigned char *) data, size);
 }

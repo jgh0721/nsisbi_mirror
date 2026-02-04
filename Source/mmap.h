@@ -20,7 +20,7 @@
 #define __MMAP_H_
 
 #include "Platform.h"
-#include "growbufptr.h"
+#include "growbuf64.h"
 
 #ifndef _WIN32
 #include <cstdio> // for FILE*
@@ -30,11 +30,11 @@
 class IMMap
 {
   public:
-    virtual void resize(IGrowBufPtr::size_type newlen)=0;
-    virtual IGrowBufPtr::size_type getsize() const=0;
-    virtual void *get(IGrowBufPtr::size_type offset, IGrowBufPtr::size_type size) const=0;
-    virtual void *get(IGrowBufPtr::size_type offset, IGrowBufPtr::size_type *size) const=0;
-    virtual void *getmore(IGrowBufPtr::size_type offset, IGrowBufPtr::size_type size) const=0;
+    virtual void resize(IGrowBuf64::size_type newlen)=0;
+    virtual IGrowBuf64::size_type getsize() const=0;
+    virtual void *get(IGrowBuf64::size_type offset, IGrowBuf64::size_type size) const=0;
+    virtual void *get(IGrowBuf64::size_type offset, IGrowBuf64::size_type *size) const=0;
+    virtual void *getmore(IGrowBuf64::size_type offset, IGrowBuf64::size_type size) const=0;
     virtual void release()=0;
     virtual void release(void *view, size_t size)=0;
     virtual void clear()=0;
@@ -89,12 +89,12 @@ class MMapFile : public IMMap
     * 
     * @param newsize The new size of the file.  Limited to 32-bits.
     */
-    void resize(size_t newsize);
+    void resize(IGrowBuf64::size_type newsize);
 
     /**
      * Size of the memory map object.
      */
-    IGrowBufPtr::size_type getsize() const;
+    IGrowBuf64::size_type getsize() const;
 
     /**
      * Set the memory map to a particular offset in the file and return the
@@ -104,7 +104,7 @@ class MMapFile : public IMMap
      * @param offset The offset from the beginning of the file.
      * @param size The size of the memory map window.
      */
-    void *get(IGrowBufPtr::size_type offset, IGrowBufPtr::size_type size) const;
+    void *get(IGrowBuf64::size_type offset, IGrowBuf64::size_type size) const;
 
     /**
      * Set the memory map to a particular offset in the file and return the
@@ -115,7 +115,7 @@ class MMapFile : public IMMap
      * @param sizep [in/out] The size of the memory map window.  (In non-Win32
      * systems, the new size is written back out.)
      */
-    void *get(IGrowBufPtr::size_type offset, IGrowBufPtr::size_type *sizep) const;
+    void *get(IGrowBuf64::size_type offset, IGrowBuf64::size_type *sizep) const;
 
     /**
      * This function sets memory map and just hands you the pointer and
@@ -128,7 +128,7 @@ class MMapFile : public IMMap
      * @param offset The offset from the beginning of the file.
      * @param size The size of the memory map window.
      */
-    void *getmore(IGrowBufPtr::size_type offset, IGrowBufPtr::size_type size) const;
+    void *getmore(IGrowBuf64::size_type offset, IGrowBuf64::size_type size) const;
 
     /**
      * Releases the memory map currently being used.  Calls UnMapViewOfFile().
@@ -163,10 +163,10 @@ class MMapFile : public IMMap
 #else
     FILE *m_hFile;
     int m_hFileDesc;
-    mutable IGrowBufPtr::size_type m_iMappedSize;
+    mutable IGrowBuf64::size_type m_iMappedSize;
 #endif
     mutable void *m_pView;
-    mutable IGrowBufPtr::size_type m_iSize;
+    mutable IGrowBuf64::size_type m_iSize;
     BOOL m_bReadOnly;
     BOOL m_bTempHandle;
 
@@ -182,12 +182,12 @@ class MMapFake : public IMMap
     MMapFake();
 
     void set(const char *pMem, size_t iSize);
-    IGrowBufPtr::size_type getsize() const;
-    void *get(IGrowBufPtr::size_type offset, IGrowBufPtr::size_type size) const;
-    void *get(IGrowBufPtr::size_type offset, IGrowBufPtr::size_type *size) const;
-    void *getmore(IGrowBufPtr::size_type offset, IGrowBufPtr::size_type size) const;
+    IGrowBuf64::size_type getsize() const;
+    void *get(IGrowBuf64::size_type offset, IGrowBuf64::size_type size) const;
+    void *get(IGrowBuf64::size_type offset, IGrowBuf64::size_type *size) const;
+    void *getmore(IGrowBuf64::size_type offset, IGrowBuf64::size_type size) const;
 
-    void resize(size_t n);
+    void resize(IGrowBuf64::size_type n);
     void release();
     void release(void *p, size_t size);
     void clear();
@@ -196,7 +196,7 @@ class MMapFake : public IMMap
 
   private:
     const char *m_pMem;
-    IGrowBufPtr::size_type m_iSize;
+    IGrowBuf64::size_type m_iSize;
 };
 
 /**
@@ -208,7 +208,7 @@ class MMapFake : public IMMap
  *
  * This is sort of our virtual memory manager.
  */
-class MMapBuf : public IGrowBufPtr, public IMMap
+class MMapBuf : public IGrowBuf64, public IMMap
 {
   private: // don't copy instances
     MMapBuf(const MMapBuf&);
@@ -218,26 +218,26 @@ class MMapBuf : public IGrowBufPtr, public IMMap
     MMapBuf();
     virtual ~MMapBuf();
 
-    IGrowBufPtr::size_type add(const void *data, size_t len);
+    IGrowBuf64::size_type add(const void *data, size_t len);
     void setro(BOOL bRO);
-    void resize(size_t newlen);
-    IGrowBufPtr::size_type getsize() const;
-    IGrowBufPtr::size_type getlen() const;
+    void resize(IGrowBuf64::size_type newlen);
+    IGrowBuf64::size_type getsize() const;
+    IGrowBuf64::size_type getlen() const;
     void *get() const;
-    void *get(IGrowBufPtr::size_type offset, IGrowBufPtr::size_type *sizep) const;
-    void *get(IGrowBufPtr::size_type offset, IGrowBufPtr::size_type size) const;
-    void *getmore(IGrowBufPtr::size_type offset, IGrowBufPtr::size_type size) const;
+    void *get(IGrowBuf64::size_type offset, IGrowBuf64::size_type *sizep) const;
+    void *get(IGrowBuf64::size_type offset, IGrowBuf64::size_type size) const;
+    void *getmore(IGrowBuf64::size_type offset, IGrowBuf64::size_type size) const;
     void release();
     void release(void *pView, size_t size);
     void clear();
     void flush(size_t num);
 
   private:
-    GrowBufPtr m_gb;
+    GrowBuf64 m_gb;
     MMapFile m_fm;
 
     int m_gb_u;
-    IGrowBufPtr::size_type m_alloc, m_used;
+    IGrowBuf64::size_type m_alloc, m_used;
 };
 
 #endif//__MMAP_H_

@@ -1,5 +1,5 @@
 /*
- * growbufptr.cpp
+ * growbuf64.cpp
  * 
  * This file is a part of NSIS.
  * 
@@ -17,7 +17,7 @@
  */
 
 #include "Platform.h"
-#include "growbufptr.h"
+#include "growbuf64.h"
 
 #include <cstdlib> // for malloc/free
 #include <cstring> // for memcpy
@@ -30,14 +30,14 @@
 using namespace std;
 
 // Default constructor
-GrowBufPtr::GrowBufPtr() { m_alloc=m_used=0, m_zero=false, m_s=NULL, m_bs=32768; }
+GrowBuf64::GrowBuf64() { m_alloc=m_used=0, m_zero=false, m_s=NULL, m_bs=32768; }
 
 // Destructor
-GrowBufPtr::~GrowBufPtr() { free(m_s); }
+GrowBuf64::~GrowBuf64() { free(m_s); }
 
-void GrowBufPtr::set_zeroing(bool zero) { m_zero=zero; }
+void GrowBuf64::set_zeroing(bool zero) { m_zero=zero; }
 
-GrowBufPtr::size_type GrowBufPtr::add(const void *data, GrowBufPtr::size_type len)
+GrowBuf64::size_type GrowBuf64::add(const void *data, size_t len)
 {
   if (len<=0) return 0; // BUGBUG: Why is this returning 0? It should return m_used?
   resize(m_used+len);
@@ -45,7 +45,7 @@ GrowBufPtr::size_type GrowBufPtr::add(const void *data, GrowBufPtr::size_type le
   return m_used-len;
 }
 
-void GrowBufPtr::resize(GrowBufPtr::size_type newlen)
+void GrowBuf64::resize(GrowBuf64::size_type newlen)
 {
   const size_type orgalloc=m_alloc;
   const size_type orgused=m_used;
@@ -59,7 +59,7 @@ void GrowBufPtr::resize(GrowBufPtr::size_type newlen)
     // makes m_bs meaningless after a few resizes.  So TinyGrowBuf
     // isn't very tiny.
     m_alloc = newlen*2 + m_bs;
-    newstor = realloc(m_s, m_alloc);
+    newstor = realloc(m_s, (size_t)m_alloc);
     if (!newstor)
     {
       extern int g_display_errors;
@@ -68,7 +68,7 @@ void GrowBufPtr::resize(GrowBufPtr::size_type newlen)
         PrintColorFmtMsg_ERR(_T("\nack! realloc(%d) failed, trying malloc(%d)!\n"),m_alloc,newlen);
       }
       m_alloc=newlen; // try to malloc the minimum needed
-      newstor=malloc(m_alloc);
+      newstor=malloc((size_t)m_alloc);
       if (!newstor)
       {
         extern void quit();
@@ -78,7 +78,7 @@ void GrowBufPtr::resize(GrowBufPtr::size_type newlen)
         }
         quit();
       }
-      memcpy(newstor,m_s,min(newlen,orgalloc));
+      memcpy(newstor,m_s,(size_t)min(newlen,orgalloc));
       free(m_s);
     }
     m_s=newstor;
@@ -86,7 +86,7 @@ void GrowBufPtr::resize(GrowBufPtr::size_type newlen)
 
   // Zero out the new buffer area
   if (m_zero && m_used > orgused)
-    memset((BYTE*)m_s + orgused, 0, m_used - orgused);
+    memset((BYTE*)m_s + orgused, 0, (size_t)(m_used - orgused));
 
   if (!m_used && m_alloc > 2*m_bs) // only free if you resize to 0 and we're > 64k or
                                    // 2K in the case of TinyGrowBuf
@@ -97,10 +97,10 @@ void GrowBufPtr::resize(GrowBufPtr::size_type newlen)
   }
 }
 
-GrowBufPtr::size_type GrowBufPtr::getlen() const { return m_used; }
-void *GrowBufPtr::get() const { return m_s; }
+GrowBuf64::size_type GrowBuf64::getlen() const { return m_used; }
+void *GrowBuf64::get() const { return m_s; }
 
-void GrowBufPtr::swap(GrowBufPtr&other)
+void GrowBuf64::swap(GrowBuf64&other)
 {
   std::swap(m_s, other.m_s);
   std::swap(m_alloc, other.m_alloc);
