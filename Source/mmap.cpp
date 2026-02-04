@@ -20,6 +20,7 @@
 #include "tchar.h"
 #include <limits.h>
 #ifndef _WIN32
+#  define _FILE_OFFSET_BITS 64 // for 64 bit seeking support on 32 bit machines
 #  include <sys/types.h> // for freebsd
 #  include <sys/mman.h>
 #  include <sys/stat.h>
@@ -113,15 +114,13 @@ int MMapFile::setfile(int hFile, DWORD dwSize)
 #endif
     return 0;
 
-  m_iSize = dwSize;
+  m_iSize = (int) dwSize;
 
   if (m_iSize <= 0)
     return 0;
 
 #ifdef _WIN32
-  //DB_OFFSET off;
-  //off.QuadPart = m_iSize;
-  m_hFileMap = CreateFileMapping(m_hFile, NULL, PAGE_READONLY, 0 /*off.HighPart*/, dwSize/*off.LowPart*/, NULL);
+  m_hFileMap = CreateFileMapping(m_hFile, NULL, PAGE_READONLY, 0, dwSize, NULL);
 
   if (!m_hFileMap)
     return 0;
@@ -171,13 +170,13 @@ void MMapFile::resize(IGrowBuf64::size_type newsize)
     if (m_hFile != INVALID_HANDLE_VALUE)
     {
       DB_OFFSET off;
-      off.QuadPart = m_iSize;
+      off.quad_part = m_iSize;
       m_hFileMap = CreateFileMapping(
         m_hFile,
         NULL,
         m_bReadOnly ? PAGE_READONLY : PAGE_READWRITE,
-        off.HighPart,
-        off.LowPart,
+        off.high_part,
+        off.low_part,
         NULL
       );
     }
@@ -266,8 +265,8 @@ void *MMapFile::get(IGrowBuf64::size_type offset, IGrowBuf64::size_type *sizep) 
 
 #ifdef _WIN32
   DB_OFFSET off;
-  off.QuadPart = alignedoffset;
-  m_pView = MapViewOfFile(m_hFileMap, m_bReadOnly ? FILE_MAP_READ : FILE_MAP_WRITE, off.HighPart, off.LowPart, (SIZE_T)size);
+  off.quad_part = alignedoffset;
+  m_pView = MapViewOfFile(m_hFileMap, m_bReadOnly ? FILE_MAP_READ : FILE_MAP_WRITE, off.high_part, off.low_part, (SIZE_T)size);
 #else
   m_pView = mmap(0, size, m_bReadOnly ? PROT_READ : PROT_READ | PROT_WRITE, MAP_SHARED, m_hFileDesc, alignedoffset);
   m_iMappedSize = *sizep = size;
@@ -404,7 +403,7 @@ MMapBuf::~MMapBuf()
   m_fm.release();
 }
 
-IGrowBuf64::size_type MMapBuf::add(const void *data, size_t len) 
+IGrowBuf64::size_type MMapBuf::add(const void *data, int len) 
 { 
   if (len <= 0) return 0;
   if (getlen() > INT_MAX) return 0;

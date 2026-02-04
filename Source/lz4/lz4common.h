@@ -60,22 +60,18 @@
 /* we don't really care what the problem is... */
 #define LZ4_NOT_ENOUGH_MEM -2
 
-#define LZ4_BLOCK_HEADER_SIZE  3
-#define LZ4_BLOCK_DATA_SIZE    (65536)
-#if LZ4_BLOCK_DATA_SIZE > (65536)
+#define LZ4_BLOCK_HEADER_SIZE  2
+#define LZ4_BLOCK_BASE_SIZE    65536
+#define LZ4_BLOCK_DATA_SIZE    (LZ4_BLOCK_BASE_SIZE - (LZ4_COMPRESSBOUND(LZ4_BLOCK_BASE_SIZE + 2) - LZ4_BLOCK_BASE_SIZE))
+#if LZ4_BLOCK_BASE_SIZE > 65536
   #error Block sizes bigger than 65536 are not supported at this time.
 #endif
 #define LZ4_BLOCK_SIZE         (LZ4_BLOCK_HEADER_SIZE + LZ4_BLOCK_DATA_SIZE)
 #define LZ4_BLOCK_BUF_SIZE     (LZ4_COMPRESSBOUND(LZ4_BLOCK_DATA_SIZE + 2)) /* Add 2 to prevent rounding down errors */
-#define LZ4_RING_BUFC_SIZE     (LZ4_BLOCK_DATA_SIZE * 3)
-#define LZ4_RING_BUFD_SIZE     (LZ4_BLOCK_DATA_SIZE * 3)
 
-//#define _LZ4_STREAM
-//#define _LZ4_STREAMDICT
+#define _LZ4_STREAMDICT
 
-#if defined(_LZ4_STREAM) || defined(_LZ4_STREAMDICT)
-//  #define _LZ4_RINGBUFFER
-#else
+#if !defined(_LZ4_STREAMDICT)
   #define _LZ4_BLOCKONLY
 #endif
 

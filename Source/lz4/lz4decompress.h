@@ -173,68 +173,22 @@ Advanced decoding functions :
 int LZ4_decompress_safe_usingDict (const char* source, char* dest, int compressedSize, int maxDecompressedSize, const char* dictStart, int dictSize);
 int LZ4_decompress_fast_usingDict (const char* source, char* dest, int originalSize, const char* dictStart, int dictSize);
 
-#if 0
-enum
-{
-  LZ4_START = 0,
-  LZ4_LENGTH,
-  LZ4_TOKEN,
-  LZ4_TOKENRUN,
-  LZ4_LITS,
-  LZ4_MOFFSET,
-  LZ4_MLEN,
-  LZ4_MLENRUN,
-  LZ4_DICT,
-  LZ4_DICTCOPY,
-  LZ4_DICTAPPEND,
-  LZ4_COPYREP,
-  LZ4_LASTLITS,
-};
-#endif
 
 typedef struct _LZ4_DECSTATE {
     char pInBuf[LZ4_BLOCK_BUF_SIZE];
-
     unsigned int inCount;
     unsigned int blockLength;
-#ifdef _LZ4_STREAM
-    LZ4_streamDecode_t lz4StreamDecode;
-  #ifdef _LZ4_RINGBUFFER
-    char pRingBuf[LZ4_RING_BUFD_SIZE];
-  #else
-    char decBuf[2][LZ4_BLOCK_DATA_SIZE];
-  #endif
-#else
-  #ifdef _LZ4_STREAMDICT
+#ifdef _LZ4_STREAMDICT
     LZ4_streamDecode_t lz4StreamDecode;
     char pDictSave[LZ4_BLOCK_DATA_SIZE];
-  #endif
-  char decBuf[LZ4_BLOCK_DATA_SIZE];
 #endif
-    char *pDecBuf;
+    char pDecBuf[LZ4_BLOCK_DATA_SIZE];
     int decBytes;
     unsigned int decCount;
     unsigned int bufCount;
-    unsigned int outPos;
-    unsigned int iRingIndex;
 
     int stage;
-
-#if 0
-    unsigned short length;
-    unsigned char token;
-    unsigned int litLen;
-    unsigned short offset;
-    unsigned int matchLen;
-    unsigned int matchPos;
-    unsigned int matchPosActual;
-    unsigned short lastLit;
-
-    size_t dictSize;
-#endif
-
   } LZ4_DECSTATE;
-
 
 typedef struct
 {
@@ -245,17 +199,7 @@ typedef struct
   unsigned char *next_out; /* next output byte should be put there */
   unsigned int avail_out;  /* remaining free space at next_out */
 
-	//LZ4_errorCode_t r;
-//  unsigned short next_block_length;
-//  unsigned short next_block_used;
-//  char inBuf[65536];
-//  char lz4DictSave[65536];
-//  int lz4DictLength;
-
   LZ4_DECSTATE LZ4_State;
-  
-//  LZ4F_decompressOptions_t dop;
-//  LZ4F_decompressionContext_t dctx;
 } lz4_decstream;
 
 void lz4Init(lz4_decstream *s);

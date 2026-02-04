@@ -27,6 +27,8 @@
 #include "utf.h"
 
 #ifndef _WIN32
+#  define _FILE_OFFSET_BITS 64 // for 64 bit seeking support on 32 bit machines
+#  include <sys/types.h>
 #  include <ctype.h>
 #  include <unistd.h> // for close(2)
 #  include <fcntl.h> // for open(2)
@@ -37,7 +39,15 @@
 #  ifdef _UNICODE
 #    include <wchar.h>
 #  endif
-#endif
+#  define _myseek64 lseek
+#  define _myfileno fileno
+#else // _WIN32
+#  define _myseek64 _lseeki64
+#  define _myfileno _fileno
+#endif // ~_WIN32
+
+#define seek64_helper(f, o, w) _myseek64((_myfileno(f)), (o), (w))
+#define tell64_helper(f) seek64_helper((f), 0, SEEK_CUR)
 
 #ifdef __APPLE__
 namespace Apple { // defines struct section
@@ -663,6 +673,21 @@ FILE* my_fopen(const TCHAR *path, const char *mode)
   return f;
 }
 
+int myfgetsetpos(FILE *stream)
+{
+  fpos_t pos;
+  return ((fgetpos(stream, &pos) == 0) && (fsetpos(stream, &pos) == 0));
+}
+
+INT64 myftell64(FILE *stream)
+{
+  return (myfgetsetpos(stream)) ? tell64_helper(stream) : -1;
+}
+int myfseek64(FILE *stream, INT64 offset, int origin)
+{
+  return (myfgetsetpos(stream)) ? ((seek64_helper(stream, offset, origin) == -1LL) ? -1 : 0) : -1;
+}
+
 FileWriter::FileWriter()
 {
   fp = 0;
@@ -686,40 +711,26 @@ void FileWriter::Fclose()
 }
 long FileWriter::Ftell()
 {
-  if (!fp) return 0;
   return ftell(fp);
 }
 INT64 FileWriter::Ftell64()
 {
-  if (!fp) return 0;
-#ifdef WIN32
-  return _ftelli64(fp);
-#else
-  return ftello64(fp);
-#endif
+  return myftell64(fp);
 }
-long FileWriter::Fseek(int pos, int filepos)
+int FileWriter::Fseek(int pos, int origin)
 {
-  if (!fp) return 0;
-  return fseek(fp, pos, filepos);
+  return fseek(fp, pos, origin);
 }
-INT64 FileWriter::Fseek64(INT64 pos, int filepos)
+int FileWriter::Fseek64(INT64 pos, int origin)
 {
-  if (!fp) return 0;
-#ifdef WIN32
-  return _fseeki64(fp, pos, filepos);
-#else
-  return fseeko64(fp, pos, filepos);
-#endif
+  return myfseek64(fp, pos, origin);
 }
 size_t FileWriter::Fread(void *ptr, size_t size, size_t nmemb)
 {
-  if (!fp) return 0;
   return fread(ptr, size, nmemb, fp);
 }
 size_t FileWriter::Fwrite(const void *ptr, size_t size, size_t nmemb)
 {
-  if (!fp) return 0;
   return fwrite(ptr, size, nmemb, fp);
 }
 void FileWriter::Fflush()
@@ -802,6 +813,33 @@ char* create_file_view_readonly(const TCHAR *filepath, FILEVIEW&mmfv)
 #else
   return mmfv.base = CreateMappedFileView(filepath, "rb", PROT_READ, MAP_SHARED, mmfv.internal);
 #endif
+}
+
+TCHAR* create_tempfile_path()
+{
+  TCHAR *tfpath = NULL;
+#ifdef _WIN32
+  TCHAR buftmpdir[MAX_PATH], buf[MAX_PATH];
+  DWORD cch = GetTempPath(COUNTOF(buftmpdir), buftmpdir);
+  if (cch && cch < COUNTOF(buftmpdir) && GetTempFileName(buftmpdir, _T("nst"), 0, buf))
+    tfpath = _tcsdup(buf);
+#else //! _WIN32
+  char narrowpath[] = ("/tmp/makensisXXXXXX");
+  const mode_t org_umask = umask(0077);
+  int fd = mkstemp(narrowpath);
+  umask(org_umask);
+  if (fd != -1)
+  {
+#ifdef _UNICODE
+    assert(NSISRT_free_is_STDC_free());
+    tfpath = NSISRT_mbtowc(narrowpath);
+#else
+    tfpath = _tcsdup(narrowpath);
+#endif
+    close(fd);
+  }
+#endif //~ _WIN32
+  return tfpath;
 }
 
 tstring get_full_path(const tstring &path) {
@@ -1087,14 +1125,14 @@ int RunChildProcessRedirected(LPCWSTR cmdprefix, LPCWSTR cmdmain, bool ForceUTF8
   {
     bool fullbuf = false, utf8 = CP_UTF8 == cp, okt;
     char iobuf[512];
-    DWORD cbRead, cbOfs = 0, cchwb = 0;
+    DWORD cbRead, cbOfs = 0, cchwb = 0, i;
     WCHAR wbuf[100], wchbuf[2+1]; // A surrogate pair + \0
     for(;;)
     {
       BOOL okr = ReadFile(hSORd, iobuf+cbOfs, sizeof(iobuf)-cbOfs, &cbRead, 0);
       cbRead += cbOfs, cbOfs = 0;
       unsigned char cbTrail, cch;
-      for(DWORD i = 0; i < cbRead;)
+      for(i = 0; i < cbRead;)
       {
         cch = 0;
         if (utf8)
@@ -1220,12 +1258,6 @@ bool GetFileSize64(HANDLE hFile, ULARGE_INTEGER &uli)
   uli.LowPart = GetFileSize(hFile, &uli.HighPart);
   return INVALID_FILE_SIZE != uli.LowPart || !GetLastError();
 }
-static HANDLE NSISRT_GetConsoleScreenHandle()
-{
-  DWORD cm;
-  HANDLE hCon = GetStdHandle(STD_OUTPUT_HANDLE);
-  return GetConsoleMode(hCon, &cm) ? hCon : GetStdHandle(STD_ERROR_HANDLE);
-}
 #endif //~ _WIN32
 #if defined(_WIN32) && defined(_UNICODE) && defined(MAKENSIS)
 #include <io.h> // for _get_osfhandle
@@ -1336,6 +1368,12 @@ bool NSISRT_Initialize() // Init function for MakeNSIS Win32
 #elif defined(_WIN32)
 #define NSISRT_FastGetConsoleScreenHandle NSISRT_GetConsoleScreenHandle
 bool NSISRT_Initialize() { return true; } // Init function for non-MakeNSIS Win32 (NSISRT_DEFINEGLOBALS sets g_output and g_errout)
+static HANDLE NSISRT_GetConsoleScreenHandle()
+{
+  DWORD cm;
+  HANDLE hCon = GetStdHandle(STD_OUTPUT_HANDLE);
+  return GetConsoleMode(hCon, &cm) ? hCon : GetStdHandle(STD_ERROR_HANDLE);
+}
 #endif
 
 void PrintColorFmtErrMsg(const TCHAR *fmtstr, va_list args)
@@ -1418,5 +1456,5 @@ void *operator new[](size_t size) NSIS_CXX_THROWSPEC(bad_alloc)
 {
   return operator new(size);
 }
-void operator delete(void *p) throw() { if (p) free(p); }
-void operator delete [](void *p) throw() { if (p) free(p); }
+void operator delete(void *p) NSIS_CXX_NOEXCEPT() { if (p) free(p); }
+void operator delete [](void *p) NSIS_CXX_NOEXCEPT() { if (p) free(p); }

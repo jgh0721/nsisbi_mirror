@@ -50,6 +50,24 @@ using namespace std;
 #define REGROOTKEYTOINT(hk) ( (INT) (((INT_PTR)(hk)) & 0xffffffff) ) // Masking off non-existing top bits to make GCC happy
 #define REGROOTKEYTOINTEX(hk, removeviewbits) ( REGROOTKEYTOINT(hk) & ~(removeviewbits ? (REGROOTVIEW32|REGROOTVIEW64) : 0) )
 
+#ifdef NSIS_CONFIG_VISIBLE_SUPPORT
+typedef enum { LU_INVALID = -1, LU_PIXEL = 0, LU_DIALOG } LAYOUTUNIT;
+static int ParseLayoutUnit(const TCHAR*Str, LAYOUTUNIT&LU)
+{
+  TCHAR buf[200];
+  int succ, val = LineParser::parse_int(Str, &succ);
+  if (succ) return (LU = LU_PIXEL, val);
+  size_t cch = my_strncpy(buf, Str, COUNTOF(buf));
+  if (cch > 1 && S7IsChEqualI('u', buf[cch-1])) // Something with a 'u' suffix?
+  {
+    buf[cch-1] = _T('\0');
+    val = LineParser::parse_int(buf, &succ);
+    if (succ) return (LU = LU_DIALOG, val);
+  }
+  return (LU = LU_INVALID, -1);
+}
+#endif
+
 #ifdef NSIS_CONFIG_ENHANCEDUI_SUPPORT
 static bool LookupWinSysColorId(const TCHAR*Str, UINT&Clr)
 {
@@ -297,7 +315,10 @@ parse_again:
     {
 #ifdef NSIS_CONFIG_PLUGIN_SUPPORT
       if (Plugins::IsPluginCallSyntax(tokstr0))
+      {
+        if (m_pPlugins && display_warnings) m_pPlugins->PrintPluginDirs();
         ERROR_MSG(_T("Plugin%") NPRIs _T(" not found, cannot call %") NPRIs _T("\n"),m_pPlugins && m_pPlugins->IsKnownPlugin(tokstr0) ? _T(" function") : _T(""),tokstr0);
+      }
       else
 #endif
         ERROR_MSG(_T("Invalid command: \"%") NPRIs _T("\"\n"),tokstr0);
@@ -876,7 +897,7 @@ int CEXEBuild::process_jump(LineParser &line, int wt, int *offs)
 #define SECTION_FIELD_GET(field) (FIELD_OFFSET(section, field)/sizeof(int))
 #define SECTION_FIELD_SET(field) (-1 - (int)(FIELD_OFFSET(section, field)/sizeof(int)))
 
-#define INVALIDREGROOT ( (HKEY) 0x8000baad )
+#define INVALIDREGROOT ( (HKEY) (UINT_PTR) 0x8000baad )
 static HKEY ParseRegRootKey(LineParser &line, int tok)
 {
   static const TCHAR *rootkeys[2] = {
@@ -1691,25 +1712,51 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
       SCRIPT_MSG(_T("OutFile: \"%") NPRIs _T("\"\n"),build_output_filename);
     return PS_OK;
     case TOK_SETEXOUTFILE:
+    case TOK_OUTFILEMODE:
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
     {
-      const int arg = line.gettoken_enum(1,_T("auto\0off\0on\0")) - 1;
-      const TCHAR *str = arg<0?_T("auto"):(!arg?_T("off"):_T("on"));
-      if (arg <= -2) PRINTHELP()
+      int arg;
+      const TCHAR *str;
+      if (which_token == TOK_SETEXOUTFILE)
+      {
+        arg = line.gettoken_enum(1,_T("auto\0off\0on\0stub\0")) - 1;
+        warning_fl(DW_PARSE_SETEXOUTFILE_DEPRECATED, _T("SetExOutFile: is renamed to OutFileMode auto|aio|data|stub"));
+      }
+      else
+      {
+        arg = line.gettoken_enum(1,_T("auto\0aio\0data\0stub\0")) - 1;        
+      }
+      switch (arg)
+      {
+        default:
+        case OFM_AUTO:
+          str = _T("auto");
+        break; 
+        case OFM_AIO:
+          str = _T("aio");
+        break;
+        case OFM_DATA:
+          str = _T("data");
+        break;
+        case OFM_STUB:
+          str = _T("stub");
+        break;
+      }
+      if (arg < OFM_AUTO) PRINTHELP()
 #ifdef NSIS_CONFIG_COMPRESSION_SUPPORT
-      if (!arg && build_compress_whole)
+      if (arg != OFM_AIO && build_compress_whole)
       {
         ERROR_MSG(_T("Error: %") NPRIs _T(" %") NPRIs _T(": solid compression can't be used with an external file.\n"), line.gettoken_str(0), str);
         return PS_ERROR;
       }
       if (arg != build_external_file && build_compressor_set)
       {
-        ERROR_MSG(_T("Error: %") NPRIs _T(" %") NPRIs _T(": can't change the output file type after adding files.\n"), line.gettoken_str(0), str);
+        ERROR_MSG(_T("Error: %") NPRIs _T(" %") NPRIs _T(": can't change the output file mode after adding files.\n"), line.gettoken_str(0), str);
         return PS_ERROR;
       }
 #endif
       build_external_file = arg;
-      SCRIPT_MSG(_T("SetExOutFile: %") NPRIs _T("\n"),str);
+      SCRIPT_MSG(_T("OutFileMode: %") NPRIs _T("\n"),str);
     }
     return PS_OK;
 #else//!NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
@@ -2144,19 +2191,20 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
       }
     return PS_OK;
     case TOK_ADDBRANDINGIMAGE:
-#ifdef _WIN32
       try {
-        int k=line.gettoken_enum(1,_T("top\0left\0bottom\0right\0"));
-        int wh=line.gettoken_int(2);
+        LAYOUTUNIT whtype, padtype;
+        int k = line.gettoken_enum(1,_T("top\0left\0bottom\0right\0")), defpadding = 2;
+        int wh = ParseLayoutUnit(line.gettoken_str(2), whtype);
         if (k == -1) PRINTHELP();
-        int padding = 2;
-        if (line.getnumtokens() == 4)
-          padding = line.gettoken_int(3);
-
+        int padding = (line.getnumtokens() >= 4) ? ParseLayoutUnit(line.gettoken_str(3), padtype) : (padtype = whtype, defpadding);
+        if (whtype == LU_INVALID || whtype != padtype)
+          throw runtime_error("Invalid number!");
         init_res_editor();
         BYTE* dlg = res_editor->GetResource(RT_DIALOG, IDD_INST, NSIS_DEFAULT_LANG);
         CDialogTemplate dt(dlg, build_unicode, uDefCodePage);
         res_editor->FreeResource(dlg);
+        if (whtype != LU_DIALOG && !CDialogTemplate::SupportsDialogUnitComputation())
+          throw runtime_error("Must use dialog units on non-Win32 platforms!");
 
         DialogItemTemplate brandingCtl = {0,};
         brandingCtl.dwStyle = SS_BITMAP | WS_CHILD | WS_VISIBLE;
@@ -2165,32 +2213,25 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
         brandingCtl.szTitle = NULL;
         brandingCtl.wId = IDC_BRANDIMAGE;
         brandingCtl.sHeight = brandingCtl.sWidth = wh;
-        dt.PixelsToDlgUnits(brandingCtl.sWidth, brandingCtl.sHeight);
-        if (k%2) {
-          // left (1) / right (3)
-
+        if (whtype == LU_PIXEL) dt.PixelsToDlgUnits(brandingCtl.sWidth, brandingCtl.sHeight);
+        if (k%2) { // left (1) / right (3)
           if (k & 2) // right
             brandingCtl.sX += dt.GetWidth();
           else // left
             dt.MoveAll(brandingCtl.sWidth + (padding * 2), 0);
 
           dt.Resize(brandingCtl.sWidth + (padding * 2), 0);
-
           brandingCtl.sHeight = dt.GetHeight() - (padding * 2);
         }
-        else {
-          // top (0) / bottom (2)
-
+        else { // top (0) / bottom (2)
           if (k & 2) // bottom
             brandingCtl.sY += dt.GetHeight();
           else // top
             dt.MoveAll(0, brandingCtl.sHeight + (padding * 2));
 
           dt.Resize(0, brandingCtl.sHeight + (padding * 2));
-
           brandingCtl.sWidth = dt.GetWidth() - (padding * 2);
         }
-
         dt.AddItem(brandingCtl);
 
         DWORD dwDlgSize;
@@ -2198,8 +2239,9 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
         res_editor->UpdateResource(RT_DIALOG, IDD_INST, NSIS_DEFAULT_LANG, dlg, dwDlgSize);
         dt.FreeSavedTemplate(dlg);
 
-        dt.DlgUnitsToPixels(brandingCtl.sWidth, brandingCtl.sHeight);
-        SCRIPT_MSG(_T("AddBrandingImage: %") NPRIs _T(" %ux%u\n"), line.gettoken_str(1), brandingCtl.sWidth, brandingCtl.sHeight);
+        if (whtype == LU_PIXEL) dt.DlgUnitsToPixels(brandingCtl.sWidth, brandingCtl.sHeight);
+        const char* unitstr = whtype == LU_PIXEL ? "pixels" : "dialog units";
+        SCRIPT_MSG(_T("AddBrandingImage: %") NPRIs _T(" %ux%u %") NPRIns _T("\n"), line.gettoken_str(1), brandingCtl.sWidth, brandingCtl.sHeight, unitstr);
 
         branding_image_found = true;
         branding_image_id = IDC_BRANDIMAGE;
@@ -2209,10 +2251,6 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
         return PS_ERROR;
       }
     return PS_OK;
-#else
-      ERROR_MSG(_T("Error: AddBrandingImage is disabled for non Win32 platforms.\n"));
-    return PS_ERROR;
-#endif //~ _WIN32
     case TOK_SETFONT:
     {
       unsigned char failed = 0;
@@ -2305,20 +2343,34 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
     {
       manifest_sosl.deleteall();
       if (2 == line.getnumtokens())
-      {
         switch(line.gettoken_enum(1,_T("none\0all\0")))
         {
         case 0: return PS_OK;
         case 1: return manifest_sosl.addall() ? PS_OK : PS_ERROR;
         }
-      }
       for(int argi = 1; argi < line.getnumtokens(); ++argi)
-      {
         if (!manifest_sosl.append(line.gettoken_str(argi)))
           PRINTHELP();
-      }
     }
     return PS_OK;
+    case TOK_MANIFEST_DISABLEWINDOWFILTERING:
+      switch(line.gettoken_enum(1,_T("notset\0false\0true")))
+      {
+      case 0: 
+      case 1: manifest_flags &= ~manifest::disablewindowfiltering; break;
+      case 2: manifest_flags |= manifest::disablewindowfiltering; break;
+      default: PRINTHELP();
+      }
+      return PS_OK;
+    case TOK_MANIFEST_GDISCALING:
+      switch(line.gettoken_enum(1,_T("notset\0false\0true")))
+      {
+      case 0: 
+      case 1: manifest_flags &= ~manifest::gdiscaling; break;
+      case 2: manifest_flags |= manifest::gdiscaling; break;
+      default: PRINTHELP();
+      }
+      return PS_OK;
 
 #ifdef _UNICODE
     case TOK_TARGET:
@@ -2395,10 +2447,12 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
         else if (!_tcsicmp(line.gettoken_str(a),_T("/SOLID")))
         {
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-          if (build_external_file < 0)
-            warning_fl(DW_COMP_WHOLE_IGNORE, _T("SetCompressor: ignoring /SOLID flag due to SetExOutFile auto"));
-          else if (build_external_file)
-            warning_fl(DW_COMP_WHOLE_IGNORE, _T("SetCompressor: ignoring /SOLID flag due to SetExOutFile on"));
+          if (build_external_file <= OFM_AUTO)
+            warning_fl(DW_COMP_WHOLE_IGNORE, _T("SetCompressor: ignoring /SOLID flag due to OutFileMode auto"));
+          else if (build_external_file == OFM_DATA)
+            warning_fl(DW_COMP_WHOLE_IGNORE, _T("SetCompressor: ignoring /SOLID flag due to OutFileMode data"));
+          else if (build_external_file == OFM_STUB)
+            warning_fl(DW_COMP_WHOLE_IGNORE, _T("SetCompressor: ignoring /SOLID flag due to OutFileMode stub"));
           else
 #endif
           {
@@ -3616,15 +3670,34 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
 #endif //~ NSIS_SUPPORT_RMDIR
     case TOK_RESERVEFILE:
     case TOK_FILE:
+    case TOK_RESERVESTUBFILE:
+    case TOK_STUBFILE:
 #ifdef NSIS_SUPPORT_FILE
       {
         set<tstring> excluded;
         int a=1,attrib=0;
         bool fatal=true,rec=false,reserveplugin=false;
+        const TCHAR *which_token_str;
+        switch (which_token)
+        {
+          default:
+          case TOK_FILE:
+            which_token_str = _T("");
+          break;
+          case TOK_RESERVEFILE:
+            which_token_str = _T("Reserve");
+          break;
+          case TOK_STUBFILE:
+            which_token_str = _T("Stub");
+          break;
+          case TOK_RESERVESTUBFILE:
+            which_token_str = _T("ReserveStub");
+          break;
+        }
         if (!_tcsicmp(line.gettoken_str(a),_T("/nonfatal")))
           fatal=false, a++;
 
-        if (which_token == TOK_RESERVEFILE && !_tcsicmp(line.gettoken_str(a),_T("/plugin")))
+        if ((which_token == TOK_RESERVEFILE || which_token == TOK_RESERVESTUBFILE) && !_tcsicmp(line.gettoken_str(a),_T("/plugin")))
           reserveplugin=true, a++;
 
         if (which_token == TOK_FILE && !_tcsicmp(line.gettoken_str(a),_T("/a")))
@@ -3632,7 +3705,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
 #ifdef _WIN32
           attrib=1;
 #else
-          warning_fl(DW_UNSUPP_STORE_FILE_ATT, _T("%") NPRIs _T("File /a is disabled for non Win32 platforms."),(which_token == TOK_FILE)?_T(""):_T("Reserve"));
+          warning_fl(DW_UNSUPP_STORE_FILE_ATT, _T("%") NPRIs _T("File /a is disabled for non Win32 platforms."),which_token_str);
 #endif
           a++;
         }
@@ -3640,7 +3713,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
         {
           rec=true, a++;
         }
-        else if (which_token == TOK_FILE && !_tcsnicmp(line.gettoken_str(a),_T("/oname="),7))
+        else if ((which_token == TOK_FILE || which_token == TOK_STUBFILE) && !_tcsnicmp(line.gettoken_str(a),_T("/oname="),7))
         {
           TCHAR *on=line.gettoken_str(a)+7;
           a++;
@@ -3648,26 +3721,32 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
 
           if (on[0]==_T('"'))
           {
-            ERROR_MSG(_T("%") NPRIs _T("File: output name must not begin with a quote, use \"/oname=name with spaces\".\n"),(which_token == TOK_FILE)?_T(""):_T("Reserve"),line.gettoken_str(a));
+            ERROR_MSG(_T("%") NPRIs _T("File: output name must not begin with a quote, use \"/oname=name with spaces\".\n"),which_token_str,line.gettoken_str(a));
             PRINTHELP();
           }
 
           int tf=0;
           TCHAR *fn = line.gettoken_str(a);
           PATH_CONVERT(fn);
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+          set_datablock_mode(build_external_file == OFM_STUB && which_token == TOK_STUBFILE);
+#endif
           int v=do_add_file(fn, attrib, 0, &tf, on);
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+          set_datablock_mode(0);
+#endif
           if (v != PS_OK) return v;
           if (tf > 1) PRINTHELP()
           if (!tf)
           {
             if (fatal)
             {
-              ERROR_MSG(_T("%") NPRIs _T("File: \"%") NPRIs _T("\" -> no files found.\n"),(which_token == TOK_FILE)?_T(""):_T("Reserve"),line.gettoken_str(a));
+              ERROR_MSG(_T("%") NPRIs _T("File: \"%") NPRIs _T("\" -> no files found.\n"),which_token_str,line.gettoken_str(a));
               PRINTHELP()
             }
             else
             {
-              warning_fl(DW_FILE_NONFATAL_NOT_FOUND, _T("%") NPRIs _T("File: \"%") NPRIs _T("\" -> no files found"),(which_token == TOK_FILE)?_T(""):_T("Reserve"),line.gettoken_str(a));
+              warning_fl(DW_FILE_NONFATAL_NOT_FOUND, _T("%") NPRIs _T("File: \"%") NPRIs _T("\" -> no files found"),which_token_str,line.gettoken_str(a));
 
               // workaround for bug #1299100: add a nop opcode so relative jumps will work as expected
               add_entry_direct(EW_NOP);
@@ -3718,24 +3797,48 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
           }
           int tf=0;
           TCHAR *fn = my_convert(t);
-          int v=do_add_file(fn, attrib, rec, &tf, NULL, which_token == TOK_FILE, NULL, NULL, excluded);
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+          set_datablock_mode(build_external_file == OFM_STUB ? (which_token == TOK_STUBFILE || which_token == TOK_RESERVESTUBFILE || reserveplugin) : 0);
+#endif
+          int v=do_add_file(fn, attrib, rec, &tf, NULL, (which_token == TOK_FILE || which_token == TOK_STUBFILE), NULL, NULL, excluded);
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+          set_datablock_mode(0);
+#endif
           my_convert_free(fn);
           if (v != PS_OK) return v;
           if (!tf)
           {
             if (fatal)
             {
-              ERROR_MSG(_T("%") NPRIs _T("File: \"%") NPRIs _T("\" -> no files found.\n"),(which_token == TOK_FILE)?_T(""):_T("Reserve"),t);
+              ERROR_MSG(_T("%") NPRIs _T("File: \"%") NPRIs _T("\" -> no files found.\n"),which_token_str,t);
               PRINTHELP();
             }
             else
             {
-              warning_fl(DW_FILE_NONFATAL_NOT_FOUND, _T("%") NPRIs _T("File: \"%") NPRIs _T("\" -> no files found."),(which_token == TOK_FILE)?_T(""):_T("Reserve"),t);
+              warning_fl(DW_FILE_NONFATAL_NOT_FOUND, _T("%") NPRIs _T("File: \"%") NPRIs _T("\" -> no files found."),which_token_str,t);
             }
           }
         }
       }
     return PS_OK;
+#else
+      ERROR_MSG(_T("Error: %") NPRIs _T(" specified, NSIS_SUPPORT_FILE not defined.\n"),  line.gettoken_str(0));
+    return PS_ERROR;
+#endif //~ NSIS_SUPPORT_FILE
+    case TOK_VERIFYEXTERNALFILE:
+#ifdef NSIS_SUPPORT_FILE
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+      {
+        if (line.getnumtokens() > 2) PRINTHELP()
+        ent.which=EW_VERIFYEXTERNALFILE;
+        ent.offsets[0]=add_string(line.gettoken_str(1));
+        SCRIPT_MSG(_T("VerifyExternalFile: \"%") NPRIs _T("\"\n"),line.gettoken_str(1));
+      }
+    return add_entry(&ent);
+#else
+      ERROR_MSG(_T("Error: %") NPRIs _T(" specified, NSIS_CONFIG_EXTERNAL_FILE_SUPPORT not defined.\n"),  line.gettoken_str(0));
+    return PS_ERROR;
+#endif //~ NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 #else
       ERROR_MSG(_T("Error: %") NPRIs _T(" specified, NSIS_SUPPORT_FILE not defined.\n"),  line.gettoken_str(0));
     return PS_ERROR;
@@ -4329,12 +4432,18 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
             cmdname,line.gettoken_str(1),line.gettoken_str(2),line.gettoken_str(3),line.gettoken_str(4));
           if (multisz && !build_unicode) for (int p1=0, p2=p1; p1 < data_len; data_len--) data[p1++]=data[p2], p2+=2; // BUGBUG: Should convert each string from UTF-16 to DBCS but only exehead knows the codepage, limited to ASCII for now.
           crc32_t crc = 0;
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+          set_datablock_mode(build_external_file == OFM_STUB);
+#endif
           IGrowBuf64::size_type offset = add_db_data(data,data_len,&crc);
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+          set_datablock_mode(0);
+#endif
           if (offset < 0) return PS_ERROR;
           DB_OFFSET off;
-          off.QuadPart = offset;
-          ent.offsets[3]=off.LowPart;
-          ent.offsets[4]=off.HighPart;
+          off.quad_part = offset;
+          ent.offsets[3]=off.low_part;
+          ent.offsets[4]=off.high_part;
           ent.offsets[5]=REG_BINARY, ent.offsets[6]=none?REG_NONE:multisz?REG_MULTI_SZ:REG_BINARY;
           ent.offsets[7]=FIX_ENDIAN_INT32(crc);
         }
@@ -5061,7 +5170,13 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
         // times for each command in the DLL, this is actually not the case
         // because of CEXEBuild::datablock_optimize() that tries to discover
         // duplicates and reuse them.
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+        set_datablock_mode(build_external_file == OFM_STUB);
+#endif
         ret=do_add_file(dllPath.c_str(),0,0,&files_added,tempDLL,2,&data_handle,&crc); // 2 means no size add
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+        set_datablock_mode(0);
+#endif
         if (ret != PS_OK) {
           return ret;
         }
@@ -5072,21 +5187,24 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
       }
       else
       {
-        ent.which=EW_EXTRACTFILE;
-
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+        ent.which = (build_external_file == OFM_STUB) ? EW_EXTRACTSTUBFILE : EW_EXTRACTFILE;
+#else
+        ent.which = EW_EXTRACTFILE;
+#endif
         DefineInnerLangString(NLF_SKIPPED);
         DefineInnerLangString(NLF_ERR_DECOMPRESSING);
         DefineInnerLangString(NLF_ERR_WRITING);
         DefineInnerLangString(NLF_EXTRACT);
         DefineInnerLangString(NLF_CANT_WRITE);
         DB_OFFSET off;
-        off.QuadPart = data_handle;
+        off.quad_part = data_handle;
 
         ent.offsets[0]=1; // overwrite off
         ent.offsets[0]|=(MB_RETRYCANCEL|MB_ICONSTOP|(IDCANCEL<<21))<<3;
         ent.offsets[1]=add_string(tempDLL);
-        ent.offsets[2]=off.LowPart;
-        ent.offsets[3]=off.HighPart;
+        ent.offsets[2]=off.low_part;
+        ent.offsets[3]=off.high_part;
         ent.offsets[4]=0xffffffff;
         ent.offsets[5]=0xffffffff;
         ent.offsets[6]=DefineInnerLangString(NLF_FILE_ERROR);
@@ -5096,7 +5214,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
 
       // SetDetailsPrint lastused
       ret=add_entry_direct(EW_SETFLAG, FLAG_OFFSET(status_update), 0, 1);
-      if (ret != PS_OK) return (int)ret;
+      if (ret != PS_OK) return ret;
 
       // Call the DLL
       tstring funcname = get_string_suffix(command, _T("::"));
@@ -5118,7 +5236,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
         if (!_tcsicmp(line.gettoken_str(w), _T("/NOUNLOAD"))) nounloadmisused=1;
         ent.offsets[1]=0;
         ent.offsets[2]=0;
-        if ((ret=add_entry(&ent)) != PS_OK) return (int)ret;
+        if ((ret=add_entry(&ent)) != PS_OK) return ret;
         SCRIPT_MSG(_T(" %") NPRIs,line.gettoken_str(i));
       }
       SCRIPT_MSG(_T("\n"));
@@ -5132,7 +5250,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
       ent.offsets[2]=0;
       ent.offsets[3]=nounload|build_plugin_unload;
       ent.offsets[4]=1;
-      if ((ret=add_entry(&ent)) != PS_OK) return (int)ret;
+      if ((ret=add_entry(&ent)) != PS_OK) return ret;
 
       DefineInnerLangString(NLF_SYMBOL_NOT_FOUND);
       DefineInnerLangString(NLF_COULD_NOT_LOAD);
@@ -5175,6 +5293,26 @@ int CEXEBuild::do_add_file(const TCHAR *lgss, int attrib, int recurse, int *tota
 {
   assert(!name_override || !recurse);
 
+  const TCHAR *which_token_str;
+  if (generatecode)
+  {
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+    if (datablock_mode)
+      which_token_str = _T("Stub");
+    else
+#endif
+      which_token_str = _T("");
+  }
+  else
+  {
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+    if (datablock_mode)
+      which_token_str = _T("ReserveStub");
+    else
+#endif
+      which_token_str = _T("Reserve");
+  }
+  
   tstring dir = get_dir_name(lgss), spec;
 
   if (dir == lgss)
@@ -5207,7 +5345,7 @@ int CEXEBuild::do_add_file(const TCHAR *lgss, int attrib, int recurse, int *tota
       continue;
 
     if (!dir_created && generatecode) {
-      SCRIPT_MSG(_T("%") NPRIs _T("File: Descending to: \"%") NPRIs _T("\"\n"), generatecode ? _T("") : _T("Reserve"), dir.c_str());
+      SCRIPT_MSG(_T("%") NPRIs _T("File: Descending to: \"%") NPRIs _T("\"\n"), which_token_str, dir.c_str());
 
       if (do_add_file_create_dir(dir, basedir, attrib) != PS_OK) {
         return PS_ERROR;
@@ -5216,7 +5354,7 @@ int CEXEBuild::do_add_file(const TCHAR *lgss, int attrib, int recurse, int *tota
       dir_created = true;
     }
 
-    if (add_file(dir, *files_itr, attrib, name_override, generatecode, data_handle, pcrc) != PS_OK) {
+    if (add_file(dir, *files_itr, attrib, name_override, generatecode, data_handle, pcrc, which_token_str) != PS_OK) {
       return PS_ERROR;
     }
 
@@ -5244,7 +5382,7 @@ int CEXEBuild::do_add_file(const TCHAR *lgss, int attrib, int recurse, int *tota
     } else if (generatecode) {
       // always create directories that match
 
-      SCRIPT_MSG(_T("%") NPRIs _T("File: Descending to: \"%") NPRIs _T("\"\n"), generatecode ? _T("") : _T("Reserve"), new_spec.c_str());
+      SCRIPT_MSG(_T("%") NPRIs _T("File: Descending to: \"%") NPRIs _T("\"\n"), which_token_str, new_spec.c_str());
 
       if (do_add_file_create_dir(dir + _T('\\') + *dirs_itr, new_dir, attrib) != PS_OK) {
         return PS_ERROR;
@@ -5261,7 +5399,7 @@ int CEXEBuild::do_add_file(const TCHAR *lgss, int attrib, int recurse, int *tota
   }
 
   if (basedir == _T("")) {
-    SCRIPT_MSG(_T("%") NPRIs _T("File: Returning to: \"%") NPRIs _T("\"\n"), generatecode ? _T("") : _T("Reserve"), dir.c_str());
+    SCRIPT_MSG(_T("%") NPRIs _T("File: Returning to: \"%") NPRIs _T("\"\n"), which_token_str, dir.c_str());
 
     // restore $OUTDIR from $_OUTDIR [SetOutPath $_OUTDIR]
     if (add_entry_direct(EW_CREATEDIR, add_asciistring(_T("$_OUTDIR")), 1) != PS_OK) {
@@ -5272,7 +5410,7 @@ int CEXEBuild::do_add_file(const TCHAR *lgss, int attrib, int recurse, int *tota
   return PS_OK;
 }
 
-int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, const TCHAR *name_override, int generatecode, IGrowBuf64::size_type *data_handle, crc32_t *pcrc) {
+int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, const TCHAR *name_override, int generatecode, IGrowBuf64::size_type *data_handle, crc32_t *pcrc, const TCHAR *which_token_str) {
   tstring newfn_s = dir + PLATFORM_PATH_SEPARATOR_C + file;
   const TCHAR *newfn = newfn_s.c_str();
   const TCHAR *filename = file.c_str();
@@ -5291,7 +5429,7 @@ int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, con
   );
   if (hFile == INVALID_HANDLE_VALUE)
   {
-    ERROR_MSG(_T("%") NPRIs _T("File: failed opening file \"%") NPRIs _T("\"\n"),generatecode?_T(""):_T("Reserve"),newfn);
+    ERROR_MSG(_T("%") NPRIs _T("File: failed opening file \"%") NPRIs _T("\"\n"),which_token_str,newfn);
     return PS_ERROR;
   }
   MANAGE_WITH(hFile, CloseHandle);
@@ -5299,35 +5437,35 @@ int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, con
   len = GetFileSize(hFile, NULL);
   if (len && !mmap.setfile(hFile, len))
   {
-    ERROR_MSG(_T("%") NPRIs _T("File: failed creating mmap of \"%") NPRIs _T("\"\n"),generatecode?_T(""):_T("Reserve"),newfn);
+    ERROR_MSG(_T("%") NPRIs _T("File: failed creating mmap of \"%") NPRIs _T("\"\n"),which_token_str,newfn);
     return PS_ERROR;
   }
 #else // !_WIN32
   int fd = OPEN(newfn, O_RDONLY);
   if (fd == -1)
   {
-    ERROR_MSG(_T("%") NPRIs _T("File: failed opening file \"%") NPRIs _T("\"\n"),generatecode?_T(""):_T("Reserve"),newfn);
+    ERROR_MSG(_T("%") NPRIs _T("File: failed opening file \"%") NPRIs _T("\"\n"),which_token_str,newfn);
     return PS_ERROR;
   }
   MANAGE_WITH(fd, close); // Will auto-close(2) fd
 
   struct stat s;
   if (fstat(fd, &s)) {
-    ERROR_MSG(_T("%") NPRIs _T("File: failed stating file \"%") NPRIs _T("\"\n"),generatecode?_T(""):_T("Reserve"),newfn);
+    ERROR_MSG(_T("%") NPRIs _T("File: failed stating file \"%") NPRIs _T("\"\n"),which_token_str,newfn);
     return PS_ERROR;
   }
   len = (DWORD) s.st_size;
   if (len && !mmap.setfile(fd, len))
   {
-    ERROR_MSG(_T("%") NPRIs _T("File: failed creating mmap of \"%") NPRIs _T("\"\n"),generatecode?_T(""):_T("Reserve"),newfn);
+    ERROR_MSG(_T("%") NPRIs _T("File: failed creating mmap of \"%") NPRIs _T("\"\n"),which_token_str,newfn);
     return PS_ERROR;
   }
 #endif // ~_WIN32
 
   if (generatecode&1)
     section_add_size_kb((len+1023)/1024);
-  if (name_override) SCRIPT_MSG(_T("%") NPRIs _T("File: \"%") NPRIs _T("\"->\"%") NPRIs _T("\""),generatecode?_T(""):_T("Reserve"),filename,name_override);
-  else SCRIPT_MSG(_T("%") NPRIs _T("File: \"%") NPRIs _T("\""),generatecode?_T(""):_T("Reserve"),filename);
+  if (name_override) SCRIPT_MSG(_T("%") NPRIs _T("File: \"%") NPRIs _T("\"->\"%") NPRIs _T("\""),which_token_str,filename,name_override);
+  else SCRIPT_MSG(_T("%") NPRIs _T("File: \"%") NPRIs _T("\""),which_token_str,filename);
   if (!build_compress_whole)
     if (build_compress) SCRIPT_MSG(_T(" [compress]"));
   fflush(stdout);
@@ -5336,8 +5474,11 @@ int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, con
   entry ent={0,};
   if (generatecode)
   {
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+    ent.which=datablock_mode?EW_EXTRACTSTUBFILE:EW_EXTRACTFILE;
+#else
     ent.which=EW_EXTRACTFILE;
-
+#endif
     DefineInnerLangString(NLF_SKIPPED);
     DefineInnerLangString(NLF_ERR_DECOMPRESSING);
     DefineInnerLangString(NLF_ERR_WRITING);
@@ -5364,24 +5505,24 @@ int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, con
     }
   }
   crc32_t crc = 0;
-  IGrowBuf64::size_type db_offset=add_db_data(&mmap, &crc);
+  IGrowBuf64::size_type db_offset = add_db_data(&mmap, &crc);
   mmap.clear();
   if (db_offset < 0) return PS_ERROR;
   DB_OFFSET off;
-  off.QuadPart = db_offset;
+  off.quad_part = db_offset;
 
-  ent.offsets[2]=off.LowPart;
-  ent.offsets[3]=off.HighPart;
+  ent.offsets[2]=off.low_part;
+  ent.offsets[3]=off.high_part;
   ent.offsets[7]=FIX_ENDIAN_INT32(crc);
-
-  if (data_handle)
-    *data_handle=db_offset;
 
   if (pcrc)
     *pcrc = ent.offsets[7];
 
+  if (data_handle)
+    *data_handle = db_offset;
+
   {
-    IGrowBuf64::size_type s=getcurdbsize()-last_build_datablock_used;
+    DWORD s=truncate_cast(DWORD, (UINT64)(getcurdbsize()-last_build_datablock_used));
     if (s) s-=4;
     if (s != len)
       SCRIPT_MSG(_T(" %d/%d bytes\n"),s,len);
@@ -5389,20 +5530,20 @@ int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, con
       SCRIPT_MSG(_T(" %d bytes\n"),len);
 
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-    if (!!build_external_file) // basically, not "off"
+    if (build_external_file != OFM_AIO)
     {
       if (getcurdbsize() > IGrowBuf64::getlimit())
       {
-        ERROR_MSG(_T("%") NPRIs _T("File: failed to add file, datablock bigger than external file output limit (8EB).\n"),generatecode?_T(""):_T("Reserve"));
+        ERROR_MSG(_T("%") NPRIs _T("File: failed to add file, datablock bigger than external file output limit (8EB).\n"),which_token_str);
         return PS_ERROR;
       }
 	  }
     else
 #endif//NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
     {
-      if (getcurdbsize() > 0xffffffff)
+      if (getcurdbsize() >= 0xffffffff)
       {
-        ERROR_MSG(_T("%") NPRIs _T("File: failed to add file, exehead datablock bigger than file output limit (4GB).\n"),generatecode?_T(""):_T("Reserve"));
+        ERROR_MSG(_T("%") NPRIs _T("File: failed to add file, exehead datablock bigger than file output limit (4GB).\n"),which_token_str);
         return PS_ERROR;
       }
     }
@@ -5431,7 +5572,7 @@ int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, con
 #endif
       else
       {
-        ERROR_MSG(_T("%") NPRIs _T("File: failed getting file date from \"%") NPRIs _T("\"\n"),generatecode?_T(""):_T("Reserve"),newfn);
+        ERROR_MSG(_T("%") NPRIs _T("File: failed getting file date from \"%") NPRIs _T("\"\n"),which_token_str,newfn);
         return PS_ERROR;
       }
     }

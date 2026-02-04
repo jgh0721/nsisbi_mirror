@@ -93,26 +93,31 @@ enum {
   LZ4D_STREAMEND,
 } LZ4D_STAGE;
 
+#if 0
+enum
+{
+  LZ4_START = 0,
+  LZ4_LENGTH,
+  LZ4_TOKEN,
+  LZ4_TOKENRUN,
+  LZ4_LITS,
+  LZ4_MOFFSET,
+  LZ4_MLEN,
+  LZ4_MLENRUN,
+  LZ4_DICT,
+  LZ4_DICTCOPY,
+  LZ4_DICTAPPEND,
+  LZ4_COPYREP,
+  LZ4_LASTLITS,
+};
+#endif
+
 void lz4Init(lz4_decstream *s)
 {
   int i;
       
   for (i = 0; i < sizeof(s->LZ4_State); i++)
     *((char *)&s->LZ4_State + i) = 0;
-
-#ifdef _LZ4_STREAM
-  #ifdef _LZ4_RINGBUFFER
-    s->LZ4_State.pDecBuf = s->LZ4_State.pRingBuf;
-  #else
-    s->LZ4_State.pDecBuf = s->LZ4_State.decBuf[0];
-  #endif
-  //LZ4_setStreamDecode(&s->LZ4_State.lz4StreamDecode, NULL, 0);
-#else
-  #ifdef _LZ4_STREAMDICT
-    // placeholder
-  #endif
-  s->LZ4_State.pDecBuf = s->LZ4_State.decBuf;
-#endif
 }
 
 int lz4Decode(lz4_decstream *s)
@@ -135,11 +140,13 @@ int lz4Decode(lz4_decstream *s)
       if (s->avail_in < 1)
         return LZ4_OK;
       s->LZ4_State.blockLength |= (unsigned short)(*s->next_in++ << 8) & 0xFF00, --s->avail_in;
+#if 0
       s->LZ4_State.stage = LZ4D_GETLENGTHTHIRD;
     case LZ4D_GETLENGTHTHIRD:
       if (s->avail_in < 1)
         return LZ4_OK;
       s->LZ4_State.blockLength |= (unsigned int)(*s->next_in++ << 16) & 0xFF0000, --s->avail_in;
+#endif
       s->LZ4_State.stage = LZ4D_COPYIN;
     case LZ4D_COPYIN:
       if (s->LZ4_State.blockLength == 0 && !s->avail_in)
@@ -174,57 +181,24 @@ int lz4Decode(lz4_decstream *s)
       s->LZ4_State.stage = LZ4D_FLUSHOUT;
 #endif
 
-#ifdef _LZ4_STREAM
+#ifdef _LZ4_STREAMDICT
       {
-#ifdef _LZ4_RINGBUFFER
-//        char* const pDecBuf = &s->LZ4_State.pRingBuf[s->LZ4_State.iRingIndex];
-        s->LZ4_State.pDecBuf = &s->LZ4_State.pRingBuf[s->LZ4_State.iRingIndex];
-#else
-        s->LZ4_State.pDecBuf = s->LZ4_State.decBuf[s->LZ4_State.iRingIndex];
-#endif
-
+        int i;
         s->LZ4_State.decBytes = LZ4_decompress_safe_continue(&s->LZ4_State.lz4StreamDecode, s->LZ4_State.pInBuf, s->LZ4_State.pDecBuf, s->LZ4_State.inCount, LZ4_BLOCK_DATA_SIZE);
         if (s->LZ4_State.decBytes < 0)
           return LZ4_DATA_ERROR;
-        s->LZ4_State.inCount = 0;
-        s->LZ4_State.decCount = s->LZ4_State.decBytes;
-        s->LZ4_State.iRingIndex += s->LZ4_State.decBytes;
-#ifdef _LZ4_RINGBUFFER
-        if (s->LZ4_State.iRingIndex >= (LZ4_RING_BUFD_SIZE - LZ4_BLOCK_DATA_SIZE))
-          s->LZ4_State.iRingIndex = 0;
-#else
-        s->LZ4_State.iRingIndex = (s->LZ4_State.iRingIndex + 1) % 2;
-#endif
-        s->LZ4_State.stage = LZ4_FLUSHOUT;
-      }
-#endif
-
-#ifdef _LZ4_STREAMDICT
-
-      s->LZ4_State.pDecBuf = s->LZ4_State.decBuf/*[s->LZ4_State.iRingIndex]*/;
-
-      s->LZ4_State.decBytes = LZ4_decompress_safe_continue(&s->LZ4_State.lz4StreamDecode, s->LZ4_State.pInBuf, s->LZ4_State.pDecBuf, s->LZ4_State.inCount, LZ4_BLOCK_DATA_SIZE);
-      if (s->LZ4_State.decBytes < 0)
-        return LZ4_DATA_ERROR;
-
-      {
-        int i;
 
         for (i = 0; i < LZ4_BLOCK_DATA_SIZE - s->LZ4_State.decBytes; ++i)
-          s->LZ4_State.pDictSave[i] = s->LZ4_State.pDictSave[LZ4_BLOCK_DATA_SIZE - s->LZ4_State.decBytes];
+          s->LZ4_State.pDictSave[i] = s->LZ4_State.pDictSave[i + LZ4_BLOCK_DATA_SIZE - s->LZ4_State.decBytes];
 
         for (i = 0; i < s->LZ4_State.decBytes; ++i)
           s->LZ4_State.pDictSave[i + LZ4_BLOCK_DATA_SIZE - s->LZ4_State.decBytes] = s->LZ4_State.pDecBuf[i];
 
         LZ4_setStreamDecode(&s->LZ4_State.lz4StreamDecode, s->LZ4_State.pDictSave, LZ4_BLOCK_DATA_SIZE);
+        s->LZ4_State.inCount = 0;
+        s->LZ4_State.decCount = s->LZ4_State.decBytes;
+        s->LZ4_State.stage = LZ4D_FLUSHOUT;
       }
-
-      s->LZ4_State.inCount = 0;
-      s->LZ4_State.decCount = s->LZ4_State.decBytes;
-      s->LZ4_State.iRingIndex += s->LZ4_State.decBytes;
-
-      s->LZ4_State.stage = LZ4D_FLUSHOUT;
-
 #endif
     case LZ4D_FLUSHOUT:
       {

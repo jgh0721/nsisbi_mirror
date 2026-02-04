@@ -69,7 +69,6 @@
 *  Includes
 **************************************/
 #include "lz4compress.h"
-#include "lz4hccompress.h"
 
 
 /**************************************
@@ -841,23 +840,12 @@ int LZ4_Init(lz4_compstream *stream, int level, int dict_size)
   for (i = 0; i < sizeof(stream->LZ4_State); i++)
     *((char *)&stream->LZ4_State + i) = 0;
 
-#ifdef _LZ4_STREAM
-#ifdef _LZ4_RINGBUFFER
-  stream->LZ4_State.pInBuf = stream->LZ4_State.pRingBufBase;
-//  LZ4_resetStream(&stream->LZ4_State.lz4Stream);
-#else
-  stream->LZ4_State.pInBuf = stream->LZ4_State.pInBufBase[0];
-#endif
-#else
-  #ifdef _LZ4_STREAMDICT
-    stream->LZ4_State.pInBuf = stream->LZ4_State.pInBufBase;
-  #endif
-#endif
+  stream->LZ4_State.pInBuf = stream->LZ4_State.pInBufBase;
   stream->LZ4_State.dictSize = dict_size;
+  stream->LZ4_State.level = 1;
 
   return LZ4_OK;
 }
-
 
 int LZ4_End(lz4_compstream *stream)
 {
@@ -866,220 +854,40 @@ int LZ4_End(lz4_compstream *stream)
 
 int LZ4_Compress(lz4_compstream *stream, int finish)
 {
-#ifdef _LZ4_BLOCKONLY // working block only implementation
-  if (stream->LZ4_State.pInOverflow && stream->LZ4_State.recurse)
-  {
-    lz4_compstream tempStream;
-    tempStream.avail_in = stream->LZ4_State.inAvail;
-    tempStream.next_in = stream->LZ4_State.pInOverflow;
-    tempStream.avail_out = stream->avail_out;
-    tempStream.next_out = stream->next_out;
-    tempStream.LZ4_State.recurse = 0;
-
-    stream->LZ4_State.outBytes = LZ4_Compress(&tempStream, 0);
-    FREEMEM(stream->LZ4_State.pInOverflow);
-    stream->LZ4_State.pInOverflow = 0;
-    stream->LZ4_State.inAvail = 0;
-    stream->LZ4_State.recurse = 0;
-
-    stream->next_out += (stream->avail_out - tempStream.avail_out);
-    stream->avail_out = tempStream.avail_out;
-  }
   while (stream->avail_in)
   {
     int i, shift, inputBytes = stream->avail_in < LZ4_BLOCK_DATA_SIZE ? stream->avail_in : LZ4_BLOCK_DATA_SIZE;
-    char *pAvail;
+    unsigned int min_in = ((unsigned int)LZ4_BLOCK_BUF_SIZE > LZ4_COMPRESSBOUND(inputBytes) + 2) ? (LZ4_COMPRESSBOUND(inputBytes) + 2) : LZ4_BLOCK_BUF_SIZE;
 
-    if (stream->LZ4_State.dictSize == 1 << 20)
-      stream->LZ4_State.outBytes = LZ4_compress_HC(stream->next_in, stream->LZ4_State.pCompBuf, inputBytes, LZ4_BLOCK_BUF_SIZE, 9);
-    else
-      stream->LZ4_State.outBytes = LZ4_compress_default(stream->next_in, stream->LZ4_State.pCompBuf, inputBytes, LZ4_BLOCK_BUF_SIZE);
-    if (stream->LZ4_State.outBytes <= 0)
-      return LZ4_DATA_ERROR;
-    if (stream->avail_out < (unsigned int)stream->LZ4_State.outBytes + LZ4_BLOCK_HEADER_SIZE + (finish ? LZ4_BLOCK_HEADER_SIZE : 0))
-    {
-      if (finish) return LZ4_DATA_ERROR;
-      if (stream->LZ4_State.pInOverflow) FREEMEM(stream->LZ4_State.pInOverflow);
-      stream->LZ4_State.pInOverflow = ALLOCATOR(1, stream->avail_in);
-      pAvail = stream->LZ4_State.pInOverflow;
-      ++stream->LZ4_State.recurse;
-      while (stream->avail_in)
-        *pAvail++ = *stream->next_in++, --stream->avail_in, ++stream->LZ4_State.inAvail;
+    if (stream->avail_out < min_in + LZ4_BLOCK_HEADER_SIZE + (finish ? LZ4_BLOCK_HEADER_SIZE : 0))
       return LZ4_OK;
-    }
+
+#ifdef _LZ4_BLOCKONLY // working block only implementation
+    stream->LZ4_State.encCount = LZ4_compress_default(stream->next_in, stream->LZ4_State.pEncBuf, inputBytes, LZ4_BLOCK_BUF_SIZE);
+    if (stream->LZ4_State.encCount <= 0)
+      return LZ4_DATA_ERROR;
+
     stream->next_in += inputBytes;
     stream->avail_in -= inputBytes;
+#endif
+
+#ifdef _LZ4_STREAMDICT // working stream dictionary implementation
+    for (i = 0; i < inputBytes; i++)
+      *(stream->LZ4_State.pInBuf + i) = *stream->next_in++, --stream->avail_in;
+
+    stream->LZ4_State.encCount = LZ4_compress_fast_continue(&stream->LZ4_State.lz4Stream, stream->LZ4_State.pInBuf, stream->LZ4_State.pEncBuf, inputBytes, LZ4_BLOCK_BUF_SIZE, stream->LZ4_State.level);
+    if (stream->LZ4_State.encCount <= 0)
+      return LZ4_DATA_ERROR;
+
+    LZ4_saveDict(&stream->LZ4_State.lz4Stream, stream->LZ4_State.pDictSave, stream->LZ4_State.encCount);
+#endif
 
     for (i = 0, shift = 0; i < LZ4_BLOCK_HEADER_SIZE; ++i, shift += 8)
-      *stream->next_out++ = (unsigned char)(stream->LZ4_State.outBytes >> shift), --stream->avail_out;
+      *stream->next_out++ = (unsigned char)(stream->LZ4_State.encCount >> shift), --stream->avail_out;
 
-    pAvail = stream->LZ4_State.pCompBuf;
-    while (stream->LZ4_State.outBytes)
-      *stream->next_out++ = *pAvail++, --stream->avail_out, --stream->LZ4_State.outBytes;
+    for (i = 0; i < stream->LZ4_State.encCount; i++)
+      *stream->next_out++ = stream->LZ4_State.pEncBuf[i], --stream->avail_out;
   }
-#endif
-
-
-#ifdef _LZ4_STREAM // working stream implementation
-
-  if (stream->LZ4_State.pInOverflow && stream->LZ4_State.recurse)
-  {
-    lz4_compstream tempStream;
-    LZ4_Init(&tempStream, 1, 0);
-    tempStream.avail_in = stream->LZ4_State.inAvail;
-    tempStream.next_in = stream->LZ4_State.pInOverflow;
-    tempStream.avail_out = stream->avail_out;
-    tempStream.next_out = stream->next_out;
-    tempStream.LZ4_State.recurse = 0;
-    tempStream.LZ4_State.level = stream->LZ4_State.level;
-    tempStream.LZ4_State.iRingIndex = stream->LZ4_State.iRingIndex;
-#ifdef _LZ4_RINGBUFFER
-    tempStream.LZ4_State.pInBuf = stream->LZ4_State.pRingBufBase;
-#else
-    tempStream.LZ4_State.pInBuf = stream->LZ4_State.pInBufBase[stream->LZ4_State.iRingIndex];
-#endif
-
-    stream->LZ4_State.outBytes = LZ4_Compress(&tempStream, 0);
-    FREEMEM(stream->LZ4_State.pInOverflow);
-    stream->LZ4_State.pInOverflow = 0;
-    stream->LZ4_State.inAvail = 0;
-    stream->LZ4_State.recurse = 0;
-
-    stream->next_out += (stream->avail_out - tempStream.avail_out);
-    stream->avail_out = tempStream.avail_out;
-  }
-  while (stream->avail_in)
-  {
-    int inputBytes = stream->avail_in < LZ4_BLOCK_DATA_SIZE ? stream->avail_in : LZ4_BLOCK_DATA_SIZE;
-
-    if (stream->avail_out < (unsigned int)stream->LZ4_State.outBytes + LZ4_BLOCK_HEADER_SIZE + finish ? LZ4_BLOCK_HEADER_SIZE : 0)
-    {
-      char *pAvail;
-      if (finish) return LZ4_DATA_ERROR;
-      if (stream->LZ4_State.pInOverflow) FREEMEM(stream->LZ4_State.pInOverflow);
-      stream->LZ4_State.pInOverflow = ALLOCATOR(1, stream->avail_in);
-      pAvail = stream->LZ4_State.pInOverflow;
-      stream->LZ4_State.recurse = 1;
-      while (stream->avail_in)
-        *pAvail++ = *stream->next_in++, --stream->avail_in, ++stream->LZ4_State.inAvail;
-      return LZ4_OK;
-    }
-    else
-    {
-      int i, shift;
-#ifdef _LZ4_RINGBUFFER
-      char* const pInBufPtr = &stream->LZ4_State.pInBuf[stream->LZ4_State.iRingIndex];
-#else
-      char* const pInBufPtr = stream->LZ4_State.pInBufBase[stream->LZ4_State.iRingIndex];
-#endif
-      for (i = 0; i < inputBytes; i++)
-        *(pInBufPtr + i) = *stream->next_in++, --stream->avail_in;
-
-//      if (stream->LZ4_State.dictSize == 1 << 20)
-//        stream->LZ4_State.outBytes = LZ4_compressHC_continue(&stream->LZ4_State.lz4hcStream, pInBufPtr, stream->LZ4_State.pCompBuf, inputBytes);
-//      else
-        stream->LZ4_State.outBytes = LZ4_compress_fast_continue(&stream->LZ4_State.lz4Stream, pInBufPtr, stream->LZ4_State.pCompBuf, inputBytes, LZ4_BLOCK_BUF_SIZE, stream->LZ4_State.level);
-      if (stream->LZ4_State.outBytes <= 0)
-        return LZ4_DATA_ERROR;
-
-      for (i = 0, shift = 0; i < LZ4_BLOCK_HEADER_SIZE; ++i, shift += 8)
-        *stream->next_out++ = (unsigned char)(stream->LZ4_State.outBytes >> shift), --stream->avail_out;
-
-      for (i = 0; i < stream->LZ4_State.outBytes; i++)
-        *stream->next_out++ = stream->LZ4_State.pCompBuf[i], --stream->avail_out;
-
-#ifdef _LZ4_RINGBUFFER
-      stream->LZ4_State.iRingIndex += inputBytes;
-      if (stream->LZ4_State.iRingIndex >= (LZ4_RING_BUFC_SIZE - LZ4_BLOCK_DATA_SIZE))
-        stream->LZ4_State.iRingIndex = 0;
-#else
-      stream->LZ4_State.iRingIndex = (stream->LZ4_State.iRingIndex + 1) % 2;
-#endif
-    }
-  }
-#endif
-
-#ifdef _LZ4_STREAMDICT
-  if (stream->LZ4_State.pInOverflow && stream->LZ4_State.recurse)
-  {
-    lz4_compstream tempStream;
-    LZ4_Init(&tempStream, 1, 0);
-    tempStream.avail_in = stream->LZ4_State.inAvail;
-    tempStream.next_in = stream->LZ4_State.pInOverflow;
-    tempStream.avail_out = stream->avail_out;
-    tempStream.next_out = stream->next_out;
-    tempStream.LZ4_State.recurse = 0;
-    tempStream.LZ4_State.level = stream->LZ4_State.level;
-    tempStream.LZ4_State.iRingIndex = stream->LZ4_State.iRingIndex;
-#ifdef _LZ4_RINGBUFFER
-    tempStream.LZ4_State.pInBuf = stream->LZ4_State.pRingBufBase;
-#else
-    tempStream.LZ4_State.pInBuf = stream->LZ4_State.pInBufBase/*[stream->LZ4_State.iRingIndex]*/;
-#endif
-
-    stream->LZ4_State.outBytes = LZ4_Compress(&tempStream, 0);
-    FREEMEM(stream->LZ4_State.pInOverflow);
-    stream->LZ4_State.pInOverflow = 0;
-    stream->LZ4_State.inAvail = 0;
-    stream->LZ4_State.recurse = 0;
-
-    stream->next_out += (stream->avail_out - tempStream.avail_out);
-    stream->avail_out = tempStream.avail_out;
-  }
-  while (stream->avail_in)
-  {
-    int inputBytes = stream->avail_in < LZ4_BLOCK_DATA_SIZE ? stream->avail_in : LZ4_BLOCK_DATA_SIZE;
-
-    if (stream->avail_out < (unsigned int)stream->LZ4_State.outBytes + LZ4_BLOCK_HEADER_SIZE + finish ? LZ4_BLOCK_HEADER_SIZE : 0)
-    {
-      char *pAvail;
-      if (finish) return LZ4_DATA_ERROR;
-      if (stream->LZ4_State.pInOverflow) FREEMEM(stream->LZ4_State.pInOverflow);
-      stream->LZ4_State.pInOverflow = ALLOCATOR(1, stream->avail_in);
-      pAvail = stream->LZ4_State.pInOverflow;
-      stream->LZ4_State.recurse = 1;
-      while (stream->avail_in)
-        *pAvail++ = *stream->next_in++, --stream->avail_in, ++stream->LZ4_State.inAvail;
-      return LZ4_OK;
-    }
-    else
-    {
-      int i, shift;
-#ifdef _LZ4_RINGBUFFER
-      char* const pInBufPtr = &stream->LZ4_State.pInBuf[stream->LZ4_State.iRingIndex];
-#else
-      char* const pInBufPtr = stream->LZ4_State.pInBufBase/*[stream->LZ4_State.iRingIndex]*/;
-#endif
-      for (i = 0; i < inputBytes; i++)
-        *(pInBufPtr + i) = *stream->next_in++, --stream->avail_in;
-
-//      if (stream->LZ4_State.dictSize == 1 << 20)
-//        stream->LZ4_State.outBytes = LZ4_compressHC_continue(&stream->LZ4_State.lz4hcStream, pInBufPtr, stream->LZ4_State.pCompBuf, inputBytes);
-//      else
-        stream->LZ4_State.outBytes = LZ4_compress_fast_continue(&stream->LZ4_State.lz4Stream, pInBufPtr, stream->LZ4_State.pCompBuf, inputBytes, LZ4_BLOCK_BUF_SIZE, stream->LZ4_State.level);
-      if (stream->LZ4_State.outBytes <= 0)
-        return LZ4_DATA_ERROR;
-
-      LZ4_saveDict(&stream->LZ4_State.lz4Stream, stream->LZ4_State.pDictSave, stream->LZ4_State.outBytes);
-
-      for (i = 0, shift = 0; i < LZ4_BLOCK_HEADER_SIZE; ++i, shift += 8)
-        *stream->next_out++ = (unsigned char)(stream->LZ4_State.outBytes >> shift), --stream->avail_out;
-
-      for (i = 0; i < stream->LZ4_State.outBytes; i++)
-        *stream->next_out++ = stream->LZ4_State.pCompBuf[i], --stream->avail_out;
-
-#ifdef _LZ4_RINGBUFFER
-      stream->LZ4_State.iRingIndex += inputBytes;
-      if (stream->LZ4_State.iRingIndex >= (LZ4_RING_BUFC_SIZE - LZ4_BLOCK_DATA_SIZE))
-        stream->LZ4_State.iRingIndex = 0;
-#else
-      stream->LZ4_State.iRingIndex = (stream->LZ4_State.iRingIndex + 1) % 2;
-#endif
-    }
-  }
-
-#endif
-
   if (finish && !stream->LZ4_State.finish)
   {
     int i;

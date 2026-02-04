@@ -95,7 +95,7 @@ cfg.Add(
 cfg.Add(
   BoolVariable(
     'NSIS_CONFIG_EXTERNAL_FILE_SUPPORT',
-    'enables support for making installers that can use an external file for storing install data. Useful for installers that exceed the 2GB limit of standard "all-in-one" installers.',
+    'enables support for making installers that can use an external file for storing install data. Useful for installers that exceed the 4GB limit of standard "all-in-one" installers.',
     'yes'
   )
 )

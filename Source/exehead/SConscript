@@ -8,6 +8,7 @@ files = Split("""
 	Ui.c
 	util.c
 	#Source/crc32.c
+	#Source/xxhash.c
 """)
 
 resources = Split("""

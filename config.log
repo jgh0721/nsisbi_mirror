@@ -1,0 +1,461 @@
+file C:\NSIS\nsis-code-7069-NSIS-trunk-ex1\SCons\Config\ms,line 72:
+	Configure(confdir = .sconf_temp)
+
+file C:\NSIS\nsis-code-7069-NSIS-trunk-ex1\SCons\Config\ms,line 113:
+	Configure(confdir = .sconf_temp)
+scons: Configure: ".sconf_temp\conftest_0.cpp" is up to date.
+scons: Configure: The original builder output was:
+  |.sconf_temp\conftest_0.cpp <-
+  |  |
+  |  |        #include <stdlib.h>
+  |  |        int main() { return atoi("0"); }
+  |  |    
+  |
+cl /Fo.sconf_temp\conftest_0.obj /c .sconf_temp\conftest_0.cpp /TP /nologo /GS- /MT /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_WARNINGS /D_CRT_SECURE_NO_DEPRECATE /D_CRT_NON_CONFORMING_SWPRINTFS /DNSISCALL=__stdcall
+conftest_0.cpp
+link /nologo /opt:nowin98 /OUT:.sconf_temp\conftest_0.exe .sconf_temp\conftest_0.obj
+LINK : warning LNK4224: /OPT:NOWIN98 is no longer supported;  ignored
+
+file C:\NSIS\nsis-code-7069-NSIS-trunk-ex1\SCons\Config\ms,line 273:
+	Configure(confdir = .sconf_temp)
+scons: Configure: ".sconf_temp\conftest_1.c" is up to date.
+scons: Configure: The original builder output was:
+  |.sconf_temp\conftest_1.c <-
+  |  |
+  |  |#include <windows.h>
+  |  |int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInst,LPSTR lpszCmdParam, int nCmdShow) {
+  |  |	ULARGE_INTEGER *i = 0;
+  |  |	return (int)(i->QuadPart >> 10);
+  |  |}
+  |  |
+  |
+cl /Fo.sconf_temp\conftest_1.obj /c .sconf_temp\conftest_1.c /nologo /GS- /O1 /W3 /FAcs /Fa.sconf_temp\conftest_1.obj.lst /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_WARNINGS /D_CRT_SECURE_NO_DEPRECATE /D_CRT_NON_CONFORMING_SWPRINTFS /DNSISCALL=__stdcall /Ibuild\urelease\config
+conftest_1.c
+link /nologo /opt:nowin98 /NODEFAULTLIB /map /entry:WinMain /OUT:.sconf_temp\conftest_1.exe .sconf_temp\conftest_1.obj
+LINK : warning LNK4224: /OPT:NOWIN98 is no longer supported;  ignored
+
+file C:\NSIS\nsis-code-7069-NSIS-trunk-ex1\SCons\Config\ms,line 296:
+	Configure(confdir = .sconf_temp)
+scons: Configure: Checking for memset requirement... 
+scons: Configure: ".sconf_temp\conftest_2.c" is up to date.
+scons: Configure: The original builder output was:
+  |.sconf_temp\conftest_2.c <-
+  |  |
+  |  |		int main() {
+  |  |			char c[128] = "test";switch(sizeof(void*)){case 8:break;case sizeof(void*):return 1;}
+  |  |			return 0;
+  |  |		}
+  |  |	
+  |
+cl /Fo.sconf_temp\conftest_2.obj /c .sconf_temp\conftest_2.c /nologo /GS- /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_WARNINGS /D_CRT_SECURE_NO_DEPRECATE /D_CRT_NON_CONFORMING_SWPRINTFS /DNSISCALL=__stdcall
+conftest_2.c
+.sconf_temp\conftest_2.c(3) : error C2196: case value '8' already used
+scons: Configure: yes
+
+scons: Configure: Checking for memcpy requirement... 
+scons: Configure: ".sconf_temp\conftest_3.c" is up to date.
+scons: Configure: The original builder output was:
+  |.sconf_temp\conftest_3.c <-
+  |  |
+  |  |		int main() {
+  |  |			
+  |  |switch(sizeof(void*)){case 8:break;case sizeof(void*):return 1;}
+  |  |
+  |  |			return 0;
+  |  |		}
+  |  |	
+  |
+cl /Fo.sconf_temp\conftest_3.obj /c .sconf_temp\conftest_3.c /nologo /GS- /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_WARNINGS /D_CRT_SECURE_NO_DEPRECATE /D_CRT_NON_CONFORMING_SWPRINTFS /DNSISCALL=__stdcall
+conftest_3.c
+.sconf_temp\conftest_3.c(4) : error C2196: case value '8' already used
+scons: Configure: yes
+
+
+file C:\NSIS\nsis-code-7069-NSIS-trunk-ex1\SCons\utils.py,line 6:
+	Configure(confdir = .sconf_temp)
+scons: Configure: Checking for C library gdi32... 
+scons: Configure: ".sconf_temp\conftest_4.c" is up to date.
+scons: Configure: The original builder output was:
+  |.sconf_temp\conftest_4.c <-
+  |  |
+  |  |
+  |  |
+  |  |int
+  |  |main() {
+  |  |  
+  |  |return 0;
+  |  |}
+  |  |
+  |
+cl /Fo.sconf_temp\conftest_4.obj /c .sconf_temp\conftest_4.c /nologo /GS- /O2 /EHsc /W3 /FAcs /Fa.sconf_temp\conftest_4.obj.lst /MT /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_WARNINGS /D_CRT_SECURE_NO_DEPRECATE /D_CRT_NON_CONFORMING_SWPRINTFS /DNSISCALL=__stdcall /D_UNICODE /DUNICODE /Ibuild\urelease\config
+conftest_4.c
+link /nologo /opt:nowin98 /map /subsystem:console /STACK:2097152 /OUT:.sconf_temp\conftest_4.exe gdi32.lib .sconf_temp\conftest_4.obj
+LINK : warning LNK4224: /OPT:NOWIN98 is no longer supported;  ignored
+scons: Configure: yes
+
+scons: Configure: Checking for C library user32... 
+scons: Configure: ".sconf_temp\conftest_5.c" is up to date.
+scons: Configure: The original builder output was:
+  |.sconf_temp\conftest_5.c <-
+  |  |
+  |  |
+  |  |
+  |  |int
+  |  |main() {
+  |  |  
+  |  |return 0;
+  |  |}
+  |  |
+  |
+cl /Fo.sconf_temp\conftest_5.obj /c .sconf_temp\conftest_5.c /nologo /GS- /O2 /EHsc /W3 /FAcs /Fa.sconf_temp\conftest_5.obj.lst /MT /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_WARNINGS /D_CRT_SECURE_NO_DEPRECATE /D_CRT_NON_CONFORMING_SWPRINTFS /DNSISCALL=__stdcall /D_UNICODE /DUNICODE /Ibuild\urelease\config
+conftest_5.c
+link /nologo /opt:nowin98 /map /subsystem:console /STACK:2097152 /OUT:.sconf_temp\conftest_5.exe gdi32.lib user32.lib .sconf_temp\conftest_5.obj
+LINK : warning LNK4224: /OPT:NOWIN98 is no longer supported;  ignored
+scons: Configure: yes
+
+scons: Configure: Checking for C library pthread... 
+scons: Configure: ".sconf_temp\conftest_6.c" is up to date.
+scons: Configure: The original builder output was:
+  |.sconf_temp\conftest_6.c <-
+  |  |
+  |  |
+  |  |
+  |  |int
+  |  |main() {
+  |  |  
+  |  |return 0;
+  |  |}
+  |  |
+  |
+cl /Fo.sconf_temp\conftest_6.obj /c .sconf_temp\conftest_6.c /nologo /GS- /O2 /EHsc /W3 /FAcs /Fa.sconf_temp\conftest_6.obj.lst /MT /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_WARNINGS /D_CRT_SECURE_NO_DEPRECATE /D_CRT_NON_CONFORMING_SWPRINTFS /DNSISCALL=__stdcall /D_UNICODE /DUNICODE /Ibuild\urelease\config
+conftest_6.c
+link /nologo /opt:nowin98 /map /subsystem:console /STACK:2097152 /OUT:.sconf_temp\conftest_6.exe gdi32.lib user32.lib pthread.lib .sconf_temp\conftest_6.obj
+LINK : warning LNK4224: /OPT:NOWIN98 is no longer supported;  ignored
+LINK : fatal error LNK1181: cannot open input file 'pthread.lib'
+scons: Configure: no
+
+scons: Configure: Checking for C library iconv... 
+scons: Configure: ".sconf_temp\conftest_7.c" is up to date.
+scons: Configure: The original builder output was:
+  |.sconf_temp\conftest_7.c <-
+  |  |
+  |  |
+  |  |
+  |  |int
+  |  |main() {
+  |  |  
+  |  |return 0;
+  |  |}
+  |  |
+  |
+cl /Fo.sconf_temp\conftest_7.obj /c .sconf_temp\conftest_7.c /nologo /GS- /O2 /EHsc /W3 /FAcs /Fa.sconf_temp\conftest_7.obj.lst /MT /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_WARNINGS /D_CRT_SECURE_NO_DEPRECATE /D_CRT_NON_CONFORMING_SWPRINTFS /DNSISCALL=__stdcall /D_UNICODE /DUNICODE /Ibuild\urelease\config
+conftest_7.c
+link /nologo /opt:nowin98 /map /subsystem:console /STACK:2097152 /OUT:.sconf_temp\conftest_7.exe gdi32.lib user32.lib iconv.lib .sconf_temp\conftest_7.obj
+LINK : warning LNK4224: /OPT:NOWIN98 is no longer supported;  ignored
+LINK : fatal error LNK1181: cannot open input file 'iconv.lib'
+scons: Configure: no
+
+scons: Configure: Checking for C library shlwapi... 
+scons: Configure: ".sconf_temp\conftest_8.c" is up to date.
+scons: Configure: The original builder output was:
+  |.sconf_temp\conftest_8.c <-
+  |  |
+  |  |
+  |  |
+  |  |int
+  |  |main() {
+  |  |  
+  |  |return 0;
+  |  |}
+  |  |
+  |
+cl /Fo.sconf_temp\conftest_8.obj /c .sconf_temp\conftest_8.c /nologo /GS- /O2 /EHsc /W3 /FAcs /Fa.sconf_temp\conftest_8.obj.lst /MT /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_WARNINGS /D_CRT_SECURE_NO_DEPRECATE /D_CRT_NON_CONFORMING_SWPRINTFS /DNSISCALL=__stdcall /D_UNICODE /DUNICODE /Ibuild\urelease\config
+conftest_8.c
+link /nologo /opt:nowin98 /map /subsystem:console /STACK:2097152 /OUT:.sconf_temp\conftest_8.exe gdi32.lib user32.lib shlwapi.lib .sconf_temp\conftest_8.obj
+LINK : warning LNK4224: /OPT:NOWIN98 is no longer supported;  ignored
+scons: Configure: yes
+
+scons: Configure: Checking for C library oleaut32... 
+scons: Configure: ".sconf_temp\conftest_9.c" is up to date.
+scons: Configure: The original builder output was:
+  |.sconf_temp\conftest_9.c <-
+  |  |
+  |  |
+  |  |
+  |  |int
+  |  |main() {
+  |  |  
+  |  |return 0;
+  |  |}
+  |  |
+  |
+cl /Fo.sconf_temp\conftest_9.obj /c .sconf_temp\conftest_9.c /nologo /GS- /O2 /EHsc /W3 /FAcs /Fa.sconf_temp\conftest_9.obj.lst /MT /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_WARNINGS /D_CRT_SECURE_NO_DEPRECATE /D_CRT_NON_CONFORMING_SWPRINTFS /DNSISCALL=__stdcall /D_UNICODE /DUNICODE /Ibuild\urelease\config
+conftest_9.c
+link /nologo /opt:nowin98 /map /subsystem:console /STACK:2097152 /OUT:.sconf_temp\conftest_9.exe gdi32.lib user32.lib shlwapi.lib oleaut32.lib .sconf_temp\conftest_9.obj
+LINK : warning LNK4224: /OPT:NOWIN98 is no longer supported;  ignored
+scons: Configure: yes
+
+scons: Configure: Checking for C library version... 
+scons: Configure: ".sconf_temp\conftest_10.c" is up to date.
+scons: Configure: The original builder output was:
+  |.sconf_temp\conftest_10.c <-
+  |  |
+  |  |
+  |  |
+  |  |int
+  |  |main() {
+  |  |  
+  |  |return 0;
+  |  |}
+  |  |
+  |
+cl /Fo.sconf_temp\conftest_10.obj /c .sconf_temp\conftest_10.c /nologo /GS- /O2 /EHsc /W3 /FAcs /Fa.sconf_temp\conftest_10.obj.lst /MT /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_WARNINGS /D_CRT_SECURE_NO_DEPRECATE /D_CRT_NON_CONFORMING_SWPRINTFS /DNSISCALL=__stdcall /D_UNICODE /DUNICODE /Ibuild\urelease\config
+conftest_10.c
+link /nologo /opt:nowin98 /map /subsystem:console /STACK:2097152 /OUT:.sconf_temp\conftest_10.exe gdi32.lib user32.lib shlwapi.lib oleaut32.lib version.lib .sconf_temp\conftest_10.obj
+LINK : warning LNK4224: /OPT:NOWIN98 is no longer supported;  ignored
+scons: Configure: yes
+
+
+file C:\NSIS\nsis-code-7069-NSIS-trunk-ex1\SCons\utils.py,line 36:
+	Configure(confdir = .sconf_temp)
+scons: Configure: Checking for C library zdll... 
+scons: Configure: ".sconf_temp\conftest_11.c" is up to date.
+scons: Configure: The original builder output was:
+  |.sconf_temp\conftest_11.c <-
+  |  |
+  |  |
+  |  |#include "zlib.h"
+  |  |
+  |  |int
+  |  |main() {
+  |  |  
+  |  |return 0;
+  |  |}
+  |  |
+  |
+cl /Fo.sconf_temp\conftest_11.obj /c .sconf_temp\conftest_11.c /nologo /GS- /O2 /EHsc /W3 /FAcs /Fa.sconf_temp\conftest_11.obj.lst /MT /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_WARNINGS /D_CRT_SECURE_NO_DEPRECATE /D_CRT_NON_CONFORMING_SWPRINTFS /DNSISCALL=__stdcall /D_UNICODE /DUNICODE /Ibuild\urelease\config /IC:\NSIS\zlib128-dll-win64
+conftest_11.c
+link /nologo /opt:nowin98 /map /subsystem:console /STACK:2097152 /OUT:.sconf_temp\conftest_11.exe /LIBPATH:C:\NSIS\zlib128-dll-win64\lib gdi32.lib user32.lib shlwapi.lib oleaut32.lib version.lib zdll.lib .sconf_temp\conftest_11.obj
+LINK : warning LNK4224: /OPT:NOWIN98 is no longer supported;  ignored
+scons: Configure: yes
+
+
+file C:\NSIS\nsis-code-7069-NSIS-trunk-ex1\Contrib\System\SConscript,line 45:
+	Configure(confdir = .sconf_temp)
+scons: Configure: ".sconf_temp\conftest_12.S" is up to date.
+scons: Configure: The original builder output was:
+  |.sconf_temp\conftest_12.S <-
+  |  |END
+  |
+ml /nologo /c /Fo.sconf_temp\conftest_12.obj .sconf_temp\conftest_12.S
+ Assembling: .sconf_temp\conftest_12.S
+
+file C:\NSIS\nsis-code-7069-NSIS-trunk-ex1\SCons\utils.py,line 36:
+	Configure(confdir = .sconf_temp)
+scons: Configure: Checking for C library zdll... 
+.sconf_temp\conftest_13.c <-
+  |
+  |
+  |#include "zlib.h"
+  |
+  |int
+  |main() {
+  |  
+  |return 0;
+  |}
+  |
+cl /Fo.sconf_temp\conftest_13.obj /c .sconf_temp\conftest_13.c /nologo /GS- /O1 /W3 /MT /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_WARNINGS /D_CRT_SECURE_NO_DEPRECATE /D_CRT_NON_CONFORMING_SWPRINTFS /DNSISCALL=__stdcall /D_UNICODE /DUNICODE /Ibuild\urelease\config /IC:\NSIS\zlib128-dll-win64
+conftest_13.c
+link /nologo /opt:nowin98 /map /OUT:.sconf_temp\conftest_13.exe /LIBPATH:C:\NSIS\zlib128-dll-win64\lib zdll.lib .sconf_temp\conftest_13.obj
+LINK : warning LNK4224: /OPT:NOWIN98 is no longer supported;  ignored
+scons: Configure: yes
+
+
+file C:\NSIS\nsis-code-7069-NSIS-trunk-ex1\SCons\utils.py,line 36:
+	Configure(confdir = .sconf_temp)
+scons: Configure: Checking for C library zdll... 
+scons: Configure: ".sconf_temp\conftest_14.c" is up to date.
+scons: Configure: The original builder output was:
+  |.sconf_temp\conftest_14.c <-
+  |  |
+  |  |
+  |  |#include "zlib.h"
+  |  |
+  |  |int
+  |  |main() {
+  |  |  
+  |  |return 0;
+  |  |}
+  |  |
+  |
+cl /Fo.sconf_temp\conftest_14.obj /c .sconf_temp\conftest_14.c /nologo /GS- /O1 /W3 /MT /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_WARNINGS /D_CRT_SECURE_NO_DEPRECATE /D_CRT_NON_CONFORMING_SWPRINTFS /DNSISCALL=__stdcall /D_UNICODE /DUNICODE /IC:\NSIS\zlib128-dll-win64
+conftest_14.c
+link /nologo /opt:nowin98 /map /OUT:.sconf_temp\conftest_14.exe /LIBPATH:C:\NSIS\zlib128-dll-win64\lib zdll.lib .sconf_temp\conftest_14.obj
+LINK : warning LNK4224: /OPT:NOWIN98 is no longer supported;  ignored
+scons: Configure: yes
+
+
+file C:\NSIS\nsis-code-7069-NSIS-trunk-ex1\SCons\utils.py,line 6:
+	Configure(confdir = .sconf_temp)
+scons: Configure: Checking for C library dl... 
+.sconf_temp\conftest_15.c <-
+  |
+  |
+  |
+  |int
+  |main() {
+  |  
+  |return 0;
+  |}
+  |
+cl /Fo.sconf_temp\conftest_15.obj /c .sconf_temp\conftest_15.c /nologo /GS- /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_WARNINGS /D_CRT_SECURE_NO_DEPRECATE /D_CRT_NON_CONFORMING_SWPRINTFS /DNSISCALL=__stdcall /Ibuild\urelease\config
+conftest_15.c
+link /nologo /opt:nowin98 /OUT:.sconf_temp\conftest_15.exe dl.lib .sconf_temp\conftest_15.obj
+LINK : warning LNK4224: /OPT:NOWIN98 is no longer supported;  ignored
+LINK : fatal error LNK1181: cannot open input file 'dl.lib'
+scons: Configure: no
+
+scons: Configure: Checking for C library gdi32... 
+scons: Configure: ".sconf_temp\conftest_16.c" is up to date.
+scons: Configure: The original builder output was:
+  |.sconf_temp\conftest_16.c <-
+  |  |
+  |  |
+  |  |
+  |  |int
+  |  |main() {
+  |  |  
+  |  |return 0;
+  |  |}
+  |  |
+  |
+cl /Fo.sconf_temp\conftest_16.obj /c .sconf_temp\conftest_16.c /nologo /GS- /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_WARNINGS /D_CRT_SECURE_NO_DEPRECATE /D_CRT_NON_CONFORMING_SWPRINTFS /DNSISCALL=__stdcall /Ibuild\urelease\config
+conftest_16.c
+link /nologo /opt:nowin98 /OUT:.sconf_temp\conftest_16.exe gdi32.lib .sconf_temp\conftest_16.obj
+LINK : warning LNK4224: /OPT:NOWIN98 is no longer supported;  ignored
+scons: Configure: yes
+
+scons: Configure: Checking for C library iconv... 
+scons: Configure: ".sconf_temp\conftest_17.c" is up to date.
+scons: Configure: The original builder output was:
+  |.sconf_temp\conftest_17.c <-
+  |  |
+  |  |
+  |  |
+  |  |int
+  |  |main() {
+  |  |  
+  |  |return 0;
+  |  |}
+  |  |
+  |
+cl /Fo.sconf_temp\conftest_17.obj /c .sconf_temp\conftest_17.c /nologo /GS- /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_WARNINGS /D_CRT_SECURE_NO_DEPRECATE /D_CRT_NON_CONFORMING_SWPRINTFS /DNSISCALL=__stdcall /Ibuild\urelease\config
+conftest_17.c
+link /nologo /opt:nowin98 /OUT:.sconf_temp\conftest_17.exe gdi32.lib iconv.lib .sconf_temp\conftest_17.obj
+LINK : warning LNK4224: /OPT:NOWIN98 is no longer supported;  ignored
+LINK : fatal error LNK1181: cannot open input file 'iconv.lib'
+scons: Configure: no
+
+scons: Configure: Checking for C library pthread... 
+scons: Configure: ".sconf_temp\conftest_18.c" is up to date.
+scons: Configure: The original builder output was:
+  |.sconf_temp\conftest_18.c <-
+  |  |
+  |  |
+  |  |
+  |  |int
+  |  |main() {
+  |  |  
+  |  |return 0;
+  |  |}
+  |  |
+  |
+cl /Fo.sconf_temp\conftest_18.obj /c .sconf_temp\conftest_18.c /nologo /GS- /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_WARNINGS /D_CRT_SECURE_NO_DEPRECATE /D_CRT_NON_CONFORMING_SWPRINTFS /DNSISCALL=__stdcall /Ibuild\urelease\config
+conftest_18.c
+link /nologo /opt:nowin98 /OUT:.sconf_temp\conftest_18.exe gdi32.lib pthread.lib .sconf_temp\conftest_18.obj
+LINK : warning LNK4224: /OPT:NOWIN98 is no longer supported;  ignored
+LINK : fatal error LNK1181: cannot open input file 'pthread.lib'
+scons: Configure: no
+
+scons: Configure: Checking for C library user32... 
+scons: Configure: ".sconf_temp\conftest_19.c" is up to date.
+scons: Configure: The original builder output was:
+  |.sconf_temp\conftest_19.c <-
+  |  |
+  |  |
+  |  |
+  |  |int
+  |  |main() {
+  |  |  
+  |  |return 0;
+  |  |}
+  |  |
+  |
+cl /Fo.sconf_temp\conftest_19.obj /c .sconf_temp\conftest_19.c /nologo /GS- /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_WARNINGS /D_CRT_SECURE_NO_DEPRECATE /D_CRT_NON_CONFORMING_SWPRINTFS /DNSISCALL=__stdcall /Ibuild\urelease\config
+conftest_19.c
+link /nologo /opt:nowin98 /OUT:.sconf_temp\conftest_19.exe gdi32.lib user32.lib .sconf_temp\conftest_19.obj
+LINK : warning LNK4224: /OPT:NOWIN98 is no longer supported;  ignored
+scons: Configure: yes
+
+scons: Configure: Checking for C library version... 
+scons: Configure: ".sconf_temp\conftest_20.c" is up to date.
+scons: Configure: The original builder output was:
+  |.sconf_temp\conftest_20.c <-
+  |  |
+  |  |
+  |  |
+  |  |int
+  |  |main() {
+  |  |  
+  |  |return 0;
+  |  |}
+  |  |
+  |
+cl /Fo.sconf_temp\conftest_20.obj /c .sconf_temp\conftest_20.c /nologo /GS- /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_WARNINGS /D_CRT_SECURE_NO_DEPRECATE /D_CRT_NON_CONFORMING_SWPRINTFS /DNSISCALL=__stdcall /Ibuild\urelease\config
+conftest_20.c
+link /nologo /opt:nowin98 /OUT:.sconf_temp\conftest_20.exe gdi32.lib user32.lib version.lib .sconf_temp\conftest_20.obj
+LINK : warning LNK4224: /OPT:NOWIN98 is no longer supported;  ignored
+scons: Configure: yes
+
+
+file C:\NSIS\nsis-code-7069-NSIS-trunk-ex1\SCons\utils.py,line 36:
+	Configure(confdir = .sconf_temp)
+scons: Configure: Checking for C library zdll... 
+.sconf_temp\conftest_21.c <-
+  |
+  |
+  |#include "zlib.h"
+  |
+  |int
+  |main() {
+  |  
+  |return 0;
+  |}
+  |
+cl /Fo.sconf_temp\conftest_21.obj /c .sconf_temp\conftest_21.c /nologo /GS- /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_WARNINGS /D_CRT_SECURE_NO_DEPRECATE /D_CRT_NON_CONFORMING_SWPRINTFS /DNSISCALL=__stdcall /Ibuild\urelease\config /IC:\NSIS\zlib128-dll-win64
+conftest_21.c
+link /nologo /opt:nowin98 /OUT:.sconf_temp\conftest_21.exe /LIBPATH:C:\NSIS\zlib128-dll-win64\lib gdi32.lib user32.lib version.lib zdll.lib .sconf_temp\conftest_21.obj
+LINK : warning LNK4224: /OPT:NOWIN98 is no longer supported;  ignored
+scons: Configure: yes
+
+
+file C:\NSIS\nsis-code-7069-NSIS-trunk-ex1\Source\Tests\SConscript,line 109:
+	Configure(confdir = .sconf_temp)
+scons: Configure: Checking for C++ library cppunit... 
+.sconf_temp\conftest_22.cpp <-
+  |
+  |
+  |#include "cppunit/extensions/HelperMacros.h"
+  |
+  |int
+  |main() {
+  |  
+  |return 0;
+  |}
+  |
+cl /Fo.sconf_temp\conftest_22.obj /c .sconf_temp\conftest_22.cpp /TP /nologo /GS- /MD /EHsc /D_CRT_SECURE_NO_WARNINGS /D_CRT_NONSTDC_NO_WARNINGS /D_CRT_SECURE_NO_DEPRECATE /D_CRT_NON_CONFORMING_SWPRINTFS /DNSISCALL=__stdcall /DCOMPRESS_MF_BT /Ibuild\urelease\config /IC:\NSIS\zlib128-dll-win64
+conftest_22.cpp
+.sconf_temp\conftest_22.cpp(3) : fatal error C1083: Cannot open include file: 'cppunit/extensions/HelperMacros.h': No such file or directory
+scons: Configure: no
+
+

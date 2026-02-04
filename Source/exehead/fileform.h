@@ -19,6 +19,7 @@
 #include "config.h"
 #include "../Platform.h"
 #include "../crc32.h"
+#include "../xxhash.h"
 
 #ifndef _FILEFORM_H_
 #define _FILEFORM_H_
@@ -43,7 +44,6 @@
 
 
 #define MAX_ENTRY_OFFSETS 8
-
 
 // if you want people to not be able to decompile your installers as easily,
 // reorder the lines following EW_INVALID_OPCODE randomly.
@@ -78,6 +78,11 @@ enum
 #ifdef NSIS_SUPPORT_FILE
   EW_EXTRACTFILE,       // File to extract: 8 [overwriteflag, output filename, compressed filedata low, compressed filedata high, filedatetimelow, filedatetimehigh, allow ignore, crc]
                         //  overwriteflag: 0x1 = no. 0x0=force, 0x2=try, 0x3=if date is newer
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+  EW_EXTRACTSTUBFILE,   // File to extract: 8 [overwriteflag, output filename, compressed filedata low, compressed filedata high, filedatetimelow, filedatetimehigh, allow ignore, crc]
+                        //  overwriteflag: 0x1 = no. 0x0=force, 0x2=try, 0x3=if date is newer
+  EW_VERIFYEXTERNALFILE,// VerifyExternalFile: 1 [path_to_file]
+#endif
 #endif
 #ifdef NSIS_SUPPORT_DELETE
   EW_DELETEFILE,        // Delete File: 2, [filename, rebootok]
@@ -212,7 +217,11 @@ enum
 
 #pragma pack(push, 1) // fileform.cpp assumes no padding/alignment
 
-#define FH_FLAGS_MASK 15
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+#  define FH_FLAGS_MASK 255
+#else
+#  define FH_FLAGS_MASK 31
+#endif
 #define FH_FLAGS_UNINSTALL 1
 #ifdef NSIS_CONFIG_SILENT_SUPPORT
 #  define FH_FLAGS_SILENT 2
@@ -220,6 +229,12 @@ enum
 #ifdef NSIS_CONFIG_CRC_SUPPORT
 #  define FH_FLAGS_NO_CRC 4
 #  define FH_FLAGS_FORCE_CRC 8
+#endif
+#define FH_FLAGS_LONG_DB_OFFSET 16
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+#  define FH_FLAGS_EXTERNAL_FILE_SUPPORT 32
+#  define FH_FLAGS_HAS_EXTERNAL_FILE 64
+#  define FH_FLAGS_IS_STUB_INSTALLER 128
 #endif
 
 #define FH_SIG 0xDEADBEEF
@@ -244,7 +259,7 @@ typedef struct
 
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   // this specifies the length of the datablock
-  // the top bit of the high part also stores the external flag
+  // nsisbi versions before 3.04.1 stored the external flag in the top bit of the high part
   int datablock_lowpart;
   int datablock_highpart;
 #endif
@@ -524,7 +539,7 @@ typedef struct {
 
 #define REGROOTVIEW32 0x40000000
 #define REGROOTVIEW64 0x20000000
-#define REGROOTVIEWTOSAMVIEW(rv) ( ((UINT_PTR)(rv)&(REGROOTVIEW32|REGROOTVIEW64)) >> 21 ) // REGROOTVIEWxx to KEY_WOW64_xxKEY
+#define REGROOTVIEWTOSAMVIEW(rv) ( (UINT)(((UINT_PTR)(rv)&(REGROOTVIEW32|REGROOTVIEW64)) >> 21) ) // REGROOTVIEWxx to KEY_WOW64_xxKEY
 #define IsRegRootkeyForcedView(hKey) ( ((UINT_PTR) (hKey) & (REGROOTVIEW32|REGROOTVIEW64)) )
 #define MAKEREGROOTVIEW(r, fv) ( (HKEY) ((UINT_PTR)(r) | (fv)) )
 #define HKSHCTX ( (HKEY) 0 ) // Converted to HKCU or HKLM by GetRegRootKey
@@ -591,15 +606,17 @@ int NSISCALL isheader(firstheader *h); // returns 0 on not header, length_of_dat
 // (or m_uninstheader)
 const TCHAR * NSISCALL loadHeaders(int cl_flags);
 
-int NSISCALL _dodecomp(INT64 offset, HANDLE hFileOut, unsigned char *outbuf, int outbuflen, crc32_t ex_crc);
+int NSISCALL _dodecomp(int exehead_only, INT64 offset, HANDLE hFileOut, unsigned char *outbuf, int outbuflen, crc32_t ex_crc);
 
 enum {
-  DATALOC_EXEHEAD = -2,
-  DATALOC_CURRENT,
+  DATALOC_DATABLOCK = 0,
+  DATALOC_EXEHEAD,
 };
-#define GetCompressedDataFromDataBlock(offset, hFileOut, crc) _dodecomp(offset,hFileOut,NULL,0,crc)
-#define GetCompressedDataFromDataBlockToMemory(offset, out, out_len, crc) _dodecomp(offset,NULL,out,out_len, crc)
-#define GetCompressedDataFromExeheadToMemory(out, out_len) _dodecomp(DATALOC_EXEHEAD,NULL,out,out_len,0)
+
+#define GetCompressedDataFromDataBlock(offset, hFileOut, crc) _dodecomp(DATALOC_DATABLOCK,offset,hFileOut,NULL,0,crc)
+#define GetCompressedDataFromDataBlockToMemory(offset, out, out_len, crc) _dodecomp(DATALOC_DATABLOCK,offset,NULL,out,out_len, crc)
+#define GetCompressedDataFromExeHead(offset, hFileOut, crc) _dodecomp(DATALOC_EXEHEAD,offset,hFileOut,NULL,0,crc)
+#define GetCompressedDataFromExeHeadToMemory(offset, out, out_len, crc) _dodecomp(DATALOC_EXEHEAD,offset,NULL,out,out_len,crc)
 
 extern HANDLE g_db_hFile;
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
@@ -608,7 +625,9 @@ extern HANDLE g_dbex_hFile;
 extern int g_quit_flag;
 
 BOOL NSISCALL ReadSelfFile(LPVOID lpBuffer, DWORD nNumberOfBytesToRead);
-DWORD NSISCALL SetSelfFilePointer(DWORD lDistanceToMove);
+INT64 NSISCALL SetFilePointer64(HANDLE handle, INT64 lDistanceToMove, DWORD flags);
+DWORD NSISCALL SetSelfFilePointer(LONG lDistanceToMove);
+INT64 NSISCALL SetSelfFilePointer64(INT64 lDistanceToMove);
 
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 BOOL NSISCALL ReadExternalFile(LPVOID lpBuffer, DWORD nNumberOfBytesToRead);
@@ -622,6 +641,11 @@ extern int g_filehdrsize;
 extern int g_is_uninstaller;
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 extern int g_has_external_file;
+extern int g_is_stub_installer;
+#ifdef NSIS_CONFIG_CRC_SUPPORT
+extern XXH32_hash_t g_hash;
+extern int g_do_hash;
+#endif //NSIS_CONFIG_CRC_SUPPORT
 #endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 
 #define g_pages ( (page*) g_blocks[NB_PAGES].offset )

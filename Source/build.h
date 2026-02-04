@@ -92,8 +92,11 @@ typedef enum {
   DW_PLUGIN_NOUNLOAD_PLACEMENT = 6080, // reserved ..6099
   DW_PP_PRAGMA_UNKNOWN = 6100, // reserved ..6199
   DW_PP_PRAGMA_INVALID = 6101,
+  DW_PP_DELFILE_DELERROR = 6149,
+  DW_PP_DELFILE_NOMATCH = DW_PP_DELFILE_DELERROR,
   DW_PP_VERBOSE_POP_EMPTY_STACK = 6150,
   //DW_PP_VERBOSE_BAD_LEVEL = 6151?, // 2.x failed to issue a warning. 3.x currently aborts with hard error.
+  DW_PP_UNDEF_UNDEFINED = 6155,
   DW_INCLUDE_NONFATAL_NOT_FOUND = 7000, // reserved ..7009
   DW_FILE_NONFATAL_NOT_FOUND = 7010, // reserved ..7019
   DW_LANGSTRING_OVERLONGLENGTH = 7020, // reserved ..7024
@@ -106,6 +109,7 @@ typedef enum {
   DW_ATTRIBUTE_OVERLONGSTRING = 7060,
   DW_PARSE_BADNUMBER = 7070,
   DW_PARSE_LNK_HK = 7075,
+  DW_PARSE_SETEXOUTFILE_DEPRECATED = 7950,
   DW_PARSE_REGPATHPREFIX = 7999,
   DW_INSTFILESPAGE_NOT_USED = 8000, // reserved ..8019
   DW_COMP_FINAL = 8020, // reserved ..8059
@@ -169,18 +173,13 @@ namespace MakensisAPI {
 #define FLAG_OFFSET(flag) (FIELD_OFFSET(exec_flags_t, flag)/sizeof(int))
 
 class DiagState {
-  template<class M> struct mapped_type_helper { typedef typename M::value_type::second_type type; }; // VC6 uses referent_type and not mapped_type
   template<class C, class K, class V> void insert_or_assign(C&c, const K&k, V val)
   {
     typename C::value_type item(k, val);
-#if defined(_MSC_VER) && _MSC_VER <= 1200
-    std::pair<C::iterator, bool> ret = c.insert(item);
-#else
-    std::pair<typename C::iterator, bool> ret = c.insert(item);
-#endif
+    std::pair<NSIS_CXX_TYPENAME C::iterator, bool> ret = c.insert(item);
     if (!ret.second) ret.first->second = val;
   }
-  template<class C, class K> typename mapped_type_helper<C>::type get_paired_value(const C&c, const K&k, typename mapped_type_helper<C>::type defval) const
+  template<class C, class K> typename STL::mapped_type<C>::type get_paired_value(const C&c, const K&k, typename STL::mapped_type<C>::type defval) const
   {
     typename C::const_iterator it = c.find(k);
     return c.end() == it ? defval : it->second;
@@ -232,6 +231,7 @@ class CEXEBuild {
       TARGET_X86ANSI = TARGETFIRST,
       TARGET_X86UNICODE,
       TARGET_AMD64, // Always Unicode
+      TARGET_ARM64, // Always Unicode
       TARGET_UNKNOWN,
       TARGETCOUNT = (TARGET_UNKNOWN-TARGETFIRST)
     } TARGETTYPE;
@@ -240,7 +240,7 @@ class CEXEBuild {
     bool m_previous_x86_unicode;
     const TCHAR* get_target_suffix(CEXEBuild::TARGETTYPE tt, const TCHAR*defval = _T("?")) const;
     const TCHAR* get_target_suffix() const { return get_target_suffix(m_target_type); }
-    static bool is_targettype_64bit(TARGETTYPE tt) { return TARGET_AMD64 == tt; }
+    static bool is_targettype_64bit(TARGETTYPE tt) { return TARGET_AMD64 == tt || TARGET_ARM64 == tt; }
     bool is_target_64bit() const { return is_targettype_64bit(m_target_type); }
     void print_bad_targettype_parameter(const TCHAR*cmdname, const TCHAR*prefix = _T("")) const;
     unsigned int get_header_size() const { return (unsigned int)sizeof(header) + (is_target_64bit() ? (4 * BLOCKS_NUM) : 0); }
@@ -256,6 +256,7 @@ class CEXEBuild {
     int write_output(void);
 
     void print_help(const TCHAR *commandname=NULL);
+    bool print_cmdhelp(const TCHAR *commandname, bool cmdhelp=false);
 
     DefineList definedlist; // List of identifiers marked as "defined" like
                             // C++ macro definitions such as _UNICODE.
@@ -329,12 +330,12 @@ class CEXEBuild {
     int doCommand(int which_token, LineParser &line);
     TCHAR m_templinebuf[MAX_LINELENGTH]; // Buffer used by parseScript() & doCommand(), not recursion safe!
 
-    int do_add_file(const TCHAR *lgss, int attrib, int recurse, int *total_files, const TCHAR 
+    int do_add_file(const TCHAR *lgss, int attrib, int recurse, int *total_files, const TCHAR
       *name_override=0, int generatecode=1, IGrowBuf64::size_type *data_handle=0, crc32_t *pcrc=0,
-      const std::set<tstring>& excluded=std::set<tstring>(), 
+      const std::set<tstring>& excluded=std::set<tstring>(),
       const tstring& basedir=tstring(_T("")), bool dir_created=false);
-    int add_file(const tstring& dir, const tstring& file, int attrib, const TCHAR 
-      *name_override, int generatecode, IGrowBuf64::size_type *data_handle, crc32_t *pcrc);
+    int add_file(const tstring& dir, const tstring& file, int attrib, const TCHAR *name_override, int
+      generatecode, IGrowBuf64::size_type *data_handle, crc32_t *pcrc, const TCHAR *which_token_str);
     int do_add_file_create_dir(const tstring& local_dir, const tstring& dir, int attrib=0);
 
     GrowBuf m_linebuild; // used for concatenating lines
@@ -446,6 +447,13 @@ class CEXEBuild {
     void print_warnings();
     void warninghelper(DIAGCODE dc, bool fl, const TCHAR *fmt, va_list args);
     DiagState diagstate;
+
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+    /** Are we defining a stub installer version?
+     * @param stub Use like a boolean to define whether in stub mode.
+     */
+    void set_datablock_mode(int stub);
+#endif
 
     /** Are we defining an uninstall version of the code?
      * @param un Use like a boolean to define whether in uninstall mode.
@@ -589,7 +597,10 @@ class CEXEBuild {
       struct postbuild_cmd*next;
       int cmpop, cmpval;
       TCHAR cmd[1];
+      void delete_all();
+      static postbuild_cmd* make(const TCHAR *cmdstr, int cmpop, int cmpval);
     } *postbuild_cmds;
+    int run_postbuild_cmds(const postbuild_cmd *cmds, const TCHAR *templatearg_pc1, const TCHAR* commandname);
     int check_external_exitcode(int exitcode, int op, int val);
 
     TCHAR build_packname[1024], build_packcmd[1024];
@@ -598,6 +609,9 @@ class CEXEBuild {
         build_allowskipfiles; // Added by ramon 23 May 2003
 
     header build_header, build_uninst, *cur_header;
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+    int datablock_mode;
+#endif
     int uninstall_mode; // Are we in uninstall mode?  Acts like a bool.
     int uninstall_size,uninstall_size_full;
     int uninstaller_writes_used;
@@ -605,7 +619,14 @@ class CEXEBuild {
     TCHAR build_output_filename[1024];
 
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+    enum {
+      OFM_AUTO = -1,
+      OFM_AIO,
+      OFM_DATA,
+      OFM_STUB
+    };
     int build_external_file;
+    unsigned int build_stub_installer_size;
     TCHAR build_output_external_filename[1024];
 #endif
 
@@ -623,6 +644,9 @@ class CEXEBuild {
     GrowBuf m_macros;
 
     UINT64 db_opt_save, db_opt_save_u, db_full_size, db_full_size_u;
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+    UINT64 db_full_size_s;
+#endif
     int db_comp_save, db_comp_save_u;
 
     FastStringList include_dirs;
@@ -652,6 +676,10 @@ class CEXEBuild {
     // see datablock_optimize for an example
     MMapBuf build_datablock, ubuild_datablock;
     TinyGrowBuf64 build_datablock_cache, ubuild_datablock_cache;
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+    MMapBuf build_datablock_stub;
+    TinyGrowBuf64 build_datablock_stub_cache;
+#endif
     IGrowBuf64 *cur_datablock, *cur_datablock_cache;
     struct cached_db_size
     {
@@ -684,6 +712,7 @@ class CEXEBuild {
 #endif
 
     WORD PEDllCharacteristics, PESubsysVerMaj, PESubsysVerMin;
+    unsigned int manifest_flags;
     manifest::comctl manifest_comctl;
     manifest::exec_level manifest_exec_level;
     manifest::dpiaware manifest_dpiaware;

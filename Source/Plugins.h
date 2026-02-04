@@ -24,7 +24,7 @@
 #include "growbuf64.h"
 #include "crc32.h"
 
-namespace STLHelpers 
+namespace STL 
 {
   template<class S, class C>
   struct string_nocasecmpless : std::binary_function<S, S, bool> 
@@ -46,7 +46,7 @@ namespace STLHelpers
 class Plugins
 {
   public:
-    typedef STLHelpers::string_nocasecmpless<tstring, tstring::value_type> strnocasecmp;
+    typedef STL::string_nocasecmpless<tstring, tstring::value_type> strnocasecmp;
 
     Plugins() : m_initialized(false) {}
 
@@ -60,6 +60,7 @@ class Plugins
     crc32_t GetDllCRCValue(bool uninst, const tstring& command) const;
     void SetDllDataHandle(bool uninst, tstring&canoniccmd, IGrowBuf64::size_type dataHandle, crc32_t crc);
     static bool IsPluginCallSyntax(const tstring& token);
+    void PrintPluginDirs();
 
   private: // methods
     void GetExports(const tstring &pathToDll, bool pe64, bool displayInfo);

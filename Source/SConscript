@@ -31,6 +31,7 @@ makensis_files = Split("""
 	util.cpp
 	winchar.cpp
 	writer.cpp
+	xxhash.c
 """)
 
 bzip2_files = Split("""
@@ -43,7 +44,6 @@ bzip2_files = Split("""
 lz4_files = Split("""
 	lz4/lz4common.c
 	lz4/lz4compress.c
-	lz4/lz4hccompress.c
 """)
 
 lzma_files = Split("""

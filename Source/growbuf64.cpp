@@ -37,7 +37,7 @@ GrowBuf64::~GrowBuf64() { free(m_s); }
 
 void GrowBuf64::set_zeroing(bool zero) { m_zero=zero; }
 
-GrowBuf64::size_type GrowBuf64::add(const void *data, size_t len)
+GrowBuf64::size_type GrowBuf64::add(const void *data, int len)
 {
   if (len<=0) return 0; // BUGBUG: Why is this returning 0? It should return m_used?
   resize(m_used+len);

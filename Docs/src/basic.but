@@ -32,7 +32,7 @@ Execute the specified program and continue immediately. Note that the file speci
 Execute the specified program using ShellExecuteEx. Note that action is usually "open", "print", etc, but can be an empty string to use the default action. Parameters and the show type are optional. $OUTDIR is used as the working directory. The error flag is set if the process could not be launched.
 
 \c ExecShell "open" "http://nsis.sf.net/"
-\c ExecShell "open" "$INSTDIR\readme.txt"
+\c ExecShell "" "$SysDir\Notepad.exe" "" SW_SHOWMAXIMIZED
 \c ExecShell "print" "$INSTDIR\readme.txt"
 \c ExecShell /INVOKEIDLIST "properties" "$TEMP"
 
@@ -109,6 +109,10 @@ will match the directory named \e{something} in the root directory, the file nam
 
 When adding \e{\\*.*}, it will be used as the matching condition and \e{something} will be used as the directory to search. When only \e{something} is specified, the current directory will be recursively searched for every file and directory named \e{something} and \e{another\\something} will be matched.
 
+\S2{stubfile} StubFile
+
+When \R{aoutfilemode}{OutFileMode} is set to 'stub', files are added to the exehead stub instead of the main install block. Otherwise is identical to \R{file}{File}. Useful for files required for the installer ie bitmaps.
+
 \S2{rename} Rename
 
 \c [/REBOOTOK] source_file dest_file
@@ -130,6 +134,12 @@ If no absolute path is specified the current folder will be used. The current fo
 Reserves a file in the data block for later use. Files are added to the compressed data block in the order they appear in the script. Functions, however, are not necessarily called in the order they appear in the script. Therefore, if you add a file in a function called early but put the function at the end of the script, all of the files added earlier will have to be decompressed to get to the required file. This process can take a long time if there a lot of files. \R{oninit}{.onInit} is one such function. It is called at the very beginning, before anything else appears. If you put it at the very end of the script, extract some files in it and have lots of files added before it, the installer might take a very long time to load. This is where this command comes useful, allowing you to speed up the loading process by including the file at the top of the data block instead of letting NSIS seek all the way down to the bottom of the \e{compressed} data block.
 
 Use /plugin to reserve a plugin in $\{NSISDIR\}\\Plugins\\*.
+
+See \R{file}{File} for more information about the parameters.
+
+\S2{reservestubfile} ReserveStubFile
+
+Reserves a file in the data block for later use. When \R{aoutfilemode}{OutFileMode} is set to 'stub', files are added to the exehead stub instead of the main install block. Otherwise is identical to \R{reservefile}{ReserveFile}.
 
 See \R{file}{File} for more information about the parameters.
 
@@ -171,3 +181,9 @@ Sets the output path ($OUTDIR) and creates it (recursively if necessary), if it 
 
 \c SetOutPath $INSTDIR
 \c File program.exe
+
+\S2{verifyexternalfile} VerifyExternalFile
+
+\c [path_to_data_file]
+
+When \R{aoutfilemode}{OutFileMode} is set to 'stub', this checks and uses the .nsisbin file, if it can't be found when the installer first runs. If no path is specified, the default path is used (the installer path and name with .nsisbin instead of .exe). Sets the error flag if the check fails.

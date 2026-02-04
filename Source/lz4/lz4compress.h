@@ -203,32 +203,20 @@ int LZ4_compress_fast_continue (LZ4_stream_t* streamPtr, const char* src, char* 
  */
 int LZ4_saveDict (LZ4_stream_t* streamPtr, char* safeBuffer, int dictSize);
 
+/* NSIS wrappers */
+
 typedef struct _LZ4_COMPSTATE {
-#ifdef _LZ4_STREAM
+#ifdef _LZ4_STREAMDICT
     LZ4_stream_t lz4Stream;
-//    LZ4_streamHC_t lz4hcStream;
-
-  #ifdef _LZ4_RINGBUFFER
-    char pRingBufBase[LZ4_RING_BUFC_SIZE];
-  #else
-    char pInBufBase[2][LZ4_BLOCK_DATA_SIZE];
-  #endif
-#else
-  #ifdef _LZ4_STREAMDICT
-    LZ4_stream_t lz4Stream;
-
-    char pInBufBase[LZ4_BLOCK_DATA_SIZE];
-    char pDictSave[LZ4_BLOCK_BUF_SIZE];
-
-  #endif
-#endif
-    char *pInBuf;
+    char pDictSave[65536];
     char *pInOverflow; /* For overflow input data incase compression is increasing the size */
-    char pCompBuf[LZ4_BLOCK_BUF_SIZE];
-    int inAvail;
-    int outBytes;
+    int inOverflow;
+#endif
+    char pInBufBase[LZ4_BLOCK_DATA_SIZE];
+    char *pInBuf;
+    char pEncBuf[LZ4_BLOCK_BUF_SIZE + LZ4_BLOCK_HEADER_SIZE];
+    int encCount;
     int recurse;
-    int iRingIndex;
     int dictSize;
     int level;
     int finish;

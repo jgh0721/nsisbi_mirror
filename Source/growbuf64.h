@@ -21,16 +21,8 @@
 
 #include "Platform.h"
 
-typedef union _DB_OFFSET {
-  struct {
-    UINT32 LowPart;
-    INT32 HighPart;
-  };
-  INT64 QuadPart;
-} DB_OFFSET, *PDB_OFFSET;
-
 /**
- * IGrowBufPtr is the interface to a buffer that grows as you
+ * IGrowBuf64 is the interface to a buffer that grows as you
  * add to the buffer.
  */
 class IGrowBuf64
@@ -46,7 +38,7 @@ class IGrowBuf64
      * @param len Size of the data in bytes.
      * @return the previous logical size in bytes before the addition.
      */
-    virtual size_type add(const void *data, size_t len)=0;
+    virtual size_type add(const void *data, int len)=0;
 
     /**
      * Resizes the buffer to hold the number of bytes specified.
@@ -68,7 +60,7 @@ class IGrowBuf64
 };
 
 /**
- * GrowBuf implements IGrowBuf and grows in 32K chunks.
+ * GrowBuf64 implements IGrowBuf64 and grows in 32K chunks.
  */
 class GrowBuf64 : public IGrowBuf64
 {
@@ -92,7 +84,7 @@ class GrowBuf64 : public IGrowBuf64
      * @param len Size of the data in bytes.
      * @return the previous logical size in bytes before the addition.
      */
-    size_type add(const void *data, size_t len);
+    size_type add(const void *data, int len);
 
     /**
      * Resizes the buffer to hold the number of bytes specified.
@@ -127,7 +119,7 @@ class GrowBuf64 : public IGrowBuf64
 };
 
 /**
- * TinyGrowBuf is a derived class that grows the buffer
+ * TinyGrowBuf64 is a derived class that grows the buffer
  * in tiny increments.
  */
 class TinyGrowBuf64 : public GrowBuf64 {

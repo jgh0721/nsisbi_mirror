@@ -28,6 +28,7 @@
 #include "fileform.h"
 #include "writer.h"
 #include "crc32.h"
+#include "xxhash.h"
 #include "manifest.h"
 #include "icon.h"
 #include "utf.h" // For NStream
@@ -79,6 +80,8 @@ namespace MakensisAPI {
   const TCHAR* SigintEventNameLegacy = _T("makensis win32 signint event"); // "sigNint" typo is part of the API now and cannot be changed
 }
 
+const WORD DefaultPEDllCharacteristics = IMAGE_DLLCHARACTERISTICS_TERMINAL_SERVER_AWARE|IMAGE_DLLCHARACTERISTICS_NO_SEH|IMAGE_DLLCHARACTERISTICS_NX_COMPAT|IMAGE_DLLCHARACTERISTICS_DYNAMIC_BASE; //forums.winamp.com/showthread.php?t=344755
+
 void CEXEBuild::define(const TCHAR *p, const TCHAR *v)
 {
   definedlist.add(p,v);
@@ -94,16 +97,11 @@ CEXEBuild::~CEXEBuild()
   int nlt = lang_tables.getlen() / sizeof(LanguageTable);
   LanguageTable *nla = (LanguageTable*)lang_tables.get();
 
-  for (int i = 0; i < nlt; i++) {
+  for (int i = 0; i < nlt; i++)
     DeleteLangTable(nla+i);
-  }
 
-  for (;postbuild_cmds;)
-  {
-    struct postbuild_cmd * tmp = postbuild_cmds;
-    postbuild_cmds = postbuild_cmds->next;
-    delete [] tmp;
-  }
+  if (postbuild_cmds)
+    postbuild_cmds->delete_all();
 }
 
 CEXEBuild::CEXEBuild(signed char pponly, bool warnaserror) :
@@ -129,11 +127,12 @@ CEXEBuild::CEXEBuild(signed char pponly, bool warnaserror) :
   ns_label.add(_T(""),0);
 
   definedlist.add(_T("NSIS_VERSION"), NSIS_VERSION);
-#ifdef NSIS_PACKEDVERSION
   definedlist.add(_T("NSIS_PACKEDVERSION"), NSIS_PACKEDVERSION);
-#endif
 
-  m_target_type=TARGET_X86ANSI;
+  m_target_type=TARGET_X86UNICODE;
+#ifdef _M_ARM64
+  m_target_type = TARGET_ARM64; // BUGBUG: scons 'TARGET_ARCH' should specify the default
+#endif
   build_unicode=TARGET_X86ANSI != m_target_type;
   build_lockedunicodetarget=false;
 
@@ -154,6 +153,9 @@ CEXEBuild::CEXEBuild(signed char pponly, bool warnaserror) :
   if (sizeof(void*) > 4) definedlist.add(_T("NSIS_MAKENSIS64"));
 
   db_opt_save=db_opt_save_u=db_full_size=db_full_size_u=0;
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+  db_full_size_s=0;
+#endif
   db_comp_save=db_comp_save_u=0;
 
   // Added by Amir Szekely 31st July 2002
@@ -224,6 +226,9 @@ CEXEBuild::CEXEBuild(signed char pponly, bool warnaserror) :
 #endif
   memset(&build_header.blocks,0,sizeof(build_header.blocks));
 
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+  datablock_mode=0;
+#endif
   uninstall_mode=0;
   uninstall_size_full=0;
   uninstall_size=-1;
@@ -251,7 +256,7 @@ CEXEBuild::CEXEBuild(signed char pponly, bool warnaserror) :
   uninstaller_writes_used=0;
 
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-  build_external_file = -1; // -1 = auto, 0 = off, 1 = on
+  build_external_file = OFM_AUTO;
 #endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 
   build_strlist.addemptystring();
@@ -280,8 +285,9 @@ CEXEBuild::CEXEBuild(signed char pponly, bool warnaserror) :
 
   res_editor=0;
 
-  PEDllCharacteristics = IMAGE_DLLCHARACTERISTICS_TERMINAL_SERVER_AWARE|IMAGE_DLLCHARACTERISTICS_NO_SEH|IMAGE_DLLCHARACTERISTICS_NX_COMPAT|IMAGE_DLLCHARACTERISTICS_DYNAMIC_BASE; //forums.winamp.com/showthread.php?t=344755
+  PEDllCharacteristics = DefaultPEDllCharacteristics;
   PESubsysVerMaj = PESubsysVerMin = (WORD) -1;
+  manifest_flags = manifest::flags_default;
   manifest_comctl = manifest::comctl_old;
   manifest_exec_level = manifest::exec_level_admin;
   manifest_dpiaware = manifest::dpiaware_notset;
@@ -344,7 +350,7 @@ CEXEBuild::CEXEBuild(signed char pponly, bool warnaserror) :
   m_UserVarNames.add(_T("EXEFILE"),-1);      // 28
   m_UserVarNames.add(_T("HWNDPARENT"),-1);   // 29
   m_UserVarNames.add(_T("_CLICK"),-1);       // 30
-  m_UserVarNames.add(_T("_OUTDIR"),1);       // 31
+  m_UserVarNames.add(_T("_OUTDIR"),1);       // 31 Note: nsDialogs also uses this
 
   m_iBaseVarsNum = m_UserVarNames.getnum();
 
@@ -734,7 +740,7 @@ int CEXEBuild::preprocess_string(TCHAR *out, const TCHAR *in, WORD codepage/*=CP
 
 IGrowBuf64::size_type CEXEBuild::datablock_optimize(IGrowBuf64::size_type start_offset, int first_int)
 {
-  int this_len = truncate_cast(int, (size_t)(cur_datablock->getlen() - start_offset));
+  int this_len = truncate_cast(int, (UINT64)(cur_datablock->getlen() - start_offset)); // hates signed truncation
 
   cached_db_size this_size = {first_int, start_offset};
   this->cur_datablock_cache->add(&this_size, sizeof(cached_db_size));
@@ -854,7 +860,7 @@ IGrowBuf64::size_type CEXEBuild::add_db_data(IMMap *mmap, crc32_t *ex_crc) // re
     return -1;
   }
 
-  int length = mmap->getsize() > INT_MAX ? -1 : (int)mmap->getsize();
+  int length = mmap->getsize() > (int)(INT_MAX - sizeof(int)) ? -1 : (int)mmap->getsize();
 
   if (length < 0)
   {
@@ -951,7 +957,10 @@ IGrowBuf64::size_type CEXEBuild::add_db_data(IMMap *mmap, crc32_t *ex_crc) // re
         *(int*)db->get(st, sizeof(int)) = FIX_ENDIAN_INT32(used | 0x80000000);
         db->release();
 #ifdef NSIS_CONFIG_CRC_SUPPORT
-        datablock_crcdata(db, st + sizeof(int), used, ex_crc);
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+        if (build_external_file != OFM_STUB || build_external_file != OFM_AIO)
+          datablock_crcdata(db, st + sizeof(int), used, ex_crc);
+#endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 #endif //NSIS_CONFIG_CRC_SUPPORT
 
         IGrowBuf64::size_type nst = datablock_optimize(st, used | 0x80000000);
@@ -992,18 +1001,14 @@ IGrowBuf64::size_type CEXEBuild::add_db_data(IMMap *mmap, crc32_t *ex_crc) // re
       left -= l;
     }
 #ifdef NSIS_CONFIG_CRC_SUPPORT
-    datablock_crcdata(db, st + sizeof(int), length, ex_crc);
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+    if (build_external_file != OFM_STUB || build_external_file != OFM_AIO)
+      datablock_crcdata(db, st + sizeof(int), length, ex_crc);
+#endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 #endif //NSIS_CONFIG_CRC_SUPPORT
 
     st = datablock_optimize(st, length);
   }
-#ifdef NSIS_CONFIG_COMPRESSION_SUPPORT
-  if (build_compress_whole && db->getlen() > 0x7fffffff)
-  {
-    ERROR_MSG(_T("Error: add_db_data() - solid compression is limited to 2GB\n"));
-    return -1;
-  }
-#endif // NSIS_CONFIG_COMPRESSION_SUPPORT
 
   db_full_size += length + sizeof(int);
   return st;
@@ -2420,7 +2425,7 @@ int CEXEBuild::SetManifest()
   try {
     init_res_editor();
     // This should stay ANSI
-    string manifest = manifest::generate(manifest_comctl, manifest_exec_level, manifest_dpiaware, manifest_dpiawareness.c_str(), manifest_sosl);
+    string manifest = manifest::generate((manifest::flags)manifest_flags, manifest_comctl, manifest_exec_level, manifest_dpiaware, manifest_dpiawareness.c_str(), manifest_sosl);
 
     if (manifest == "")
       return PS_OK;
@@ -2450,9 +2455,7 @@ int CEXEBuild::UpdatePEHeader()
       *GetCommonMemberFromPEOptHdr(headers->OptionalHeader, MinorSubsystemVersion) = FIX_ENDIAN_INT16(PESubsysVerMin);
     }
     // DllCharacteristics
-    WORD dc = PEDllCharacteristics;
-    if ((dc & IMAGE_DLLCHARACTERISTICS_DYNAMIC_BASE) && is_target_64bit()) dc |= IMAGE_DLLCHARACTERISTICS_HIGH_ENTROPY_VA;
-    *GetCommonMemberFromPEOptHdr(headers->OptionalHeader, DllCharacteristics) = FIX_ENDIAN_INT16(dc);
+    *GetCommonMemberFromPEOptHdr(headers->OptionalHeader, DllCharacteristics) = FIX_ENDIAN_INT16(PEDllCharacteristics);
   } catch (std::runtime_error& err) {
     ERROR_MSG(_T("Error updating PE headers: %") NPRIs _T("\n"), CtoTStrParam(err.what()));
     return PS_ERROR;
@@ -2699,6 +2702,7 @@ int CEXEBuild::write_output(void)
   }
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   FileWriter fp_ex;
+  XXH32_hash_t hash_ex = 0;
 #endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   if (fp.Fwrite(m_exehead,1,m_exehead_size) != m_exehead_size)
   {
@@ -2726,6 +2730,10 @@ int CEXEBuild::write_output(void)
 #endif
 #ifdef NSIS_CONFIG_SILENT_SUPPORT
   if (build_header.flags&(CH_FLAGS_SILENT|CH_FLAGS_SILENT_LOG)) fh.flags |= FH_FLAGS_SILENT;
+#endif
+  fh.flags |= FH_FLAGS_LONG_DB_OFFSET;
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+  fh.flags |= FH_FLAGS_EXTERNAL_FILE_SUPPORT;
 #endif
   fh.siginfo=FH_SIG;
 
@@ -2760,53 +2768,85 @@ int CEXEBuild::write_output(void)
 
     if (!build_compress_whole)
     {
-      IGrowBuf64::size_type length_of_all_following_data = ihd.getlen()+build_datablock.getlen()+sizeof(firstheader)+(build_crcchk?sizeof(crc32_t):0);
+      // this first line is just to check if the installer data can fit
+      // into an 'all in one' installer, doesn't need to be completely
+      // accurate because it will be modified later
+      IGrowBuf64::size_type length_of_all_following_data = ihd.getlen()+build_datablock.getlen()+sizeof(firstheader)+(build_crcchk?sizeof(crc32_t)+sizeof(XXH32_hash_t):0);
       int is_exe_sized = m_exehead_size + length_of_all_following_data < 0xffffffff;
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-      if (build_external_file < 0) build_external_file = is_exe_sized ? !build_external_file : !!build_external_file;
-			// build_external_file is true/false from here onwards
-			if (build_external_file)
+      if (build_datablock.getlen() > IGrowBuf64::getlimit())
       {
-        tstring full_path_ex = remove_file_extension(get_full_path(build_output_filename));
-        full_path_ex += _T(".nsisbin");
-        my_strncpy(build_output_external_filename, full_path_ex.c_str(), 1024);
-        INFO_MSG(_T("Output: \"%") NPRIs _T("\"\n"), build_output_external_filename);
-        if (!fp_ex.Fopen(build_output_external_filename))
+        ERROR_MSG(_T("Error: can't continue, datablock bigger than current NSIS limit (8EB).\n"));
+        return PS_ERROR;
+      }
+      build_stub_installer_size = 0;
+      if (build_external_file <= OFM_AUTO)
+        // this resets to either AIO or DATA, based on the size of the datablock
+        build_external_file = is_exe_sized ? OFM_AIO : OFM_DATA;
+      else
+      {
+        if (build_external_file == OFM_STUB && build_datablock_stub.getlen())
         {
-          ERROR_MSG(_T("Can't open output file (data)\n"));
-          return PS_ERROR;
+          if (0xffffffff >= (m_exehead_size+ihd.getlen()+build_datablock_stub.getlen()+sizeof(firstheader)+(build_crcchk?(build_datablock.getlen()?sizeof(crc32_t)+sizeof(XXH32_hash_t):sizeof(crc32_t)):0)))
+          {
+            DB_OFFSET off;
+            off.quad_part = build_datablock_stub.getlen();
+            build_stub_installer_size = off.low_part;
+            fh.flags |= FH_FLAGS_IS_STUB_INSTALLER;
+            length_of_all_following_data = ihd.getlen()+build_datablock_stub.getlen()+sizeof(firstheader)+(build_crcchk?(build_datablock.getlen()?sizeof(crc32_t)+sizeof(XXH32_hash_t):sizeof(crc32_t)):0);
+          }
+          else
+          {
+            ERROR_MSG(_T("Error: can't continue, exehead datablock bigger than .exe limit (4GB).\n"));
+            return PS_ERROR;
+          }
         }
-        if (build_datablock.getlen() > IGrowBuf64::getlimit())
+        else
         {
-          ERROR_MSG(_T("Error: can't continue, datablock bigger than current NSIS limit (8EB).\n"));
-          return PS_ERROR;
+          // don't write a stub or external file if there is no data
+          build_external_file = build_datablock.getlen() && build_external_file ? OFM_DATA : OFM_AIO;
         }
-        fh.length_of_all_following_data=ihd.getlen()+sizeof(firstheader)+(build_crcchk?sizeof(crc32_t):0);
-        IGrowBuf64::size_type db_size = build_datablock.getlen();
+      }
+      if (build_external_file == OFM_DATA || build_external_file == OFM_STUB)
+      {
+        if (build_datablock.getlen())
+        {
+          tstring full_path_ex = remove_file_extension(get_full_path(build_output_filename));
+          full_path_ex += _T(".nsisbin");
+          my_strncpy(build_output_external_filename, full_path_ex.c_str(), 1024);
+          INFO_MSG(_T("Output: \"%") NPRIs _T("\"\n"), build_output_external_filename);
+          if (!fp_ex.Fopen(build_output_external_filename))
+          {
+            ERROR_MSG(_T("Can't open output file (data)\n"));
+            return PS_ERROR;
+          }
+        }
         DB_OFFSET db_size_off;
-        db_size_off.QuadPart = db_size;
-        fh.datablock_lowpart = db_size_off.LowPart;
-        fh.datablock_highpart = db_size_off.HighPart;
-        // add the external file flag to the top bit, this limits the
-        // max size to 8EiB which is the same for the datablock offsets
-        fh.datablock_highpart |= 0x80000000;
+        fh.length_of_all_following_data=ihd.getlen()+sizeof(firstheader)+build_stub_installer_size+(build_crcchk?(build_stub_installer_size?sizeof(crc32_t)+sizeof(XXH32_hash_t):sizeof(crc32_t)):0);
+        db_size_off.quad_part = build_datablock.getlen();
+        fh.datablock_lowpart = db_size_off.low_part;
+        fh.datablock_highpart = db_size_off.high_part;
+        if (build_datablock.getlen()) fh.flags |= FH_FLAGS_HAS_EXTERNAL_FILE;
       }
       else
 #endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
       {
         if (!is_exe_sized)
         {
-          ERROR_MSG(_T("Error: can't continue, exehead datablock bigger than current NSIS limit (4GB).\n"));
+          ERROR_MSG(_T("Error: can't continue, exehead datablock bigger than .exe limit (4GB).\n"));
           return PS_ERROR;
         }
-        fh.length_of_all_following_data=truncate_cast(DWORD, (size_t)length_of_all_following_data);
+        length_of_all_following_data = ihd.getlen()+build_datablock.getlen()+sizeof(firstheader)+(build_crcchk?sizeof(crc32_t):0);
+        DB_OFFSET following_data_off;
+        following_data_off.quad_part = length_of_all_following_data;
+        fh.length_of_all_following_data = following_data_off.low_part;
       }
     }
     else
     {
-      if (m_exehead_size+ihd.getlen()+build_datablock.getlen()+sizeof(firstheader)+(build_crcchk?sizeof(crc32_t):0) > 0xffffffff)
+      if (m_exehead_size+ihd.getlen()+build_datablock.getlen()+sizeof(firstheader)+(build_crcchk?sizeof(crc32_t):0) >= 0xffffffff)
       {
-        ERROR_MSG(_T("Error: can't continue, exehead datablock bigger than current NSIS compress whole limit (4GB).\n"));
+        ERROR_MSG(_T("Error: can't continue, exehead datablock bigger than current compress whole limit (4GB).\n"));
         return PS_ERROR;
       }
       fd_start=fp.Ftell();
@@ -2943,28 +2983,78 @@ int CEXEBuild::write_output(void)
   total_usize+=sizeof(fh)+fh.length_of_header;
 
   {
-    IGrowBuf64::size_type dbsize;
+    IGrowBuf64::size_type dbsize = build_datablock.getlen();
     UINT64 dbsizeu;
-    dbsize = build_datablock.getlen();
-    if (uninstall_size>0) dbsize -= uninstall_size;
-
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+    IGrowBuf64::size_type dbsize_s = build_datablock_stub.getlen();
+    UINT64 dbsize_su = 0;
+    if (!build_compress_whole) dbsize += dbsize_s;
+    
+    if (uninstall_size>0)
+    {
+      if (build_external_file == OFM_STUB)
+        dbsize_s -= uninstall_size;
+      else
+        dbsize -= uninstall_size;
+    }
+#else
+    if (uninstall_size>0) { dbsize -= uninstall_size; }
+#endif
     if (build_compress_whole) {
       dbsizeu = dbsize;
-      INFO_MSG(_T("Install data:                          (%u bytes)\n"),dbsize); // dbsize==dbsizeu and is easy to print
+      INFO_MSG(_T("Install data:                          (%u bytes)\n"),(DWORD)dbsizeu); // dbsize==dbsizeu and is easy to print
     }
-    else {
+    else
+    {
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+      if (build_external_file == OFM_STUB)
+      {
+        dbsizeu = db_full_size;
+        dbsize_su = db_full_size_s - uninstall_size_full;
+      }
+      else
+      {
+        dbsizeu = db_full_size - uninstall_size_full;
+        dbsize_su = db_full_size_s;
+      }
+      dbsizeu += dbsize_su;
+#else
       dbsizeu = db_full_size - uninstall_size_full;
+#endif
       FriendlySize us(dbsizeu, GFSF_BYTESIFPOSSIBLE); // uncompressed installer size
       FriendlySize cs(dbsize, GFSF_BYTESIFPOSSIBLE | (us.UInt()==dbsizeu ? GFSF_HIDEBYTESCALE : 0)); // compressed installer size
       INFO_MSG(_T("Install data:             %10u%") NPRIs _T(" / %u%") NPRIs _T("\n"),
         cs.UInt(),cs.Scale(),us.UInt(),us.Scale()); // "123 / 456 bytes" or "123 KiB / 456 MiB"
     }
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-    if (build_external_file)
+    if (!build_compress_whole)
     {
-      UINT future = uninstall_size > 0 ? uninstall_size_full : 0;
-      IGrowBuf64::size_type maxsize = (~(IGrowBuf64::size_type)0) - (total_usize_ex + future), totsizadd = dbsizeu < (UINT64)maxsize ? dbsizeu : maxsize;
-      total_usize_ex += totsizadd; // Might not be accurate, it is more important to not overflow the additions coming up
+      dbsize -= dbsize_s;
+      dbsizeu -= dbsize_su;
+    }
+    if (build_external_file == OFM_DATA)
+    {
+      UINT future = (build_crcchk ? sizeof(crc32_t) : 0) + (uninstall_size > 0 ? uninstall_size_full : 0);
+      IGrowBuf64::size_type maxsize = (~(IGrowBuf64::size_type)0) - (total_usize + future), totsizadd = dbsizeu < (UINT64)maxsize ? dbsize_s : maxsize;
+      total_usize += (DWORD)totsizadd; // Might not be accurate, it is more important to not overflow the additions coming up
+
+      if (build_datablock.getlen())
+      {
+        IGrowBuf64::size_type maxsize_ex = (~(IGrowBuf64::size_type)0) - total_usize_ex, totsizadd_ex = dbsizeu < (UINT64)maxsize_ex ? dbsizeu : maxsize_ex;
+        total_usize_ex += totsizadd_ex; // Might not be accurate, it is more important to not overflow the additions coming up
+      }
+    }
+    else if (build_external_file == OFM_STUB)
+    {
+      UINT future = (build_crcchk ? sizeof(crc32_t) + sizeof(XXH32_hash_t): 0) + (uninstall_size > 0 ? uninstall_size_full : 0);
+      IGrowBuf64::size_type maxsize = (~(IGrowBuf64::size_type)0) - (total_usize + future), totsizadd = dbsize_su < (UINT64)maxsize ? dbsize_su : maxsize;
+      total_usize += (DWORD)totsizadd; // Might not be accurate, it is more important to not overflow the additions coming up
+
+      if (build_datablock.getlen())
+      {
+        IGrowBuf64::size_type maxsize_ex = (~(IGrowBuf64::size_type)0) - total_usize_ex, totsizadd_ex = dbsizeu < (UINT64)maxsize_ex ? dbsizeu : maxsize_ex;
+        total_usize_ex += totsizadd_ex; // Might not be accurate, it is more important to not overflow the additions coming up
+      }
     }
     else
 #endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
@@ -2981,7 +3071,12 @@ int CEXEBuild::write_output(void)
       INFO_MSG(_T("Uninstall code+data:                   (%d bytes)\n"),uninstall_size_full);
     else
       INFO_MSG(_T("Uninstall code+data:          %6d / %d bytes\n"),uninstall_size,uninstall_size_full);
-    total_usize += uninstall_size_full;
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+    if (build_external_file == OFM_DATA)
+      total_usize_ex += uninstall_size_full;
+    else
+#endif
+      total_usize += uninstall_size_full;
   }
 
   if (build_compress_whole) {
@@ -2991,8 +3086,14 @@ int CEXEBuild::write_output(void)
   if (build_datablock.getlen())
   {
     build_datablock.setro(TRUE);
-    IGrowBuf64::size_type dbl = build_datablock.getlen();
-    IGrowBuf64::size_type left = dbl;
+    IGrowBuf64::size_type left, dbl = build_datablock.getlen();
+    left = dbl;
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+#ifdef NSIS_CONFIG_CRC_SUPPORT
+    XXH32_state_t state;
+    XXH32_reset(&state, 0);
+#endif
+#endif   
     while (left > 0)
     {
       int l = min(build_filebuflen, left > 0x7fffffff ? (int)0x7fffffff : (int)left);
@@ -3007,8 +3108,12 @@ int CEXEBuild::write_output(void)
 #endif
       {
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-        if (build_external_file)
+        if (build_external_file == OFM_DATA || build_external_file == OFM_STUB)
         {
+#ifdef NSIS_CONFIG_CRC_SUPPORT
+          if (build_stub_installer_size)
+            XXH32_update(&state, dbptr, l);
+#endif
           if ((int)fp_ex.Fwrite(dbptr,1,l) != l)
           {
             ERROR_MSG(_T("Error: can't write %d bytes to output\n"),l);
@@ -3033,9 +3138,41 @@ int CEXEBuild::write_output(void)
       build_datablock.release();
       left -= l;
     }
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+#ifdef NSIS_CONFIG_CRC_SUPPORT
+    if ((build_external_file == OFM_DATA || build_external_file == OFM_STUB) && build_stub_installer_size)
+      hash_ex = XXH32_digest(&state);
+#endif
+#endif
     build_datablock.setro(FALSE);
     build_datablock.clear();
   }
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+  if (build_datablock_stub.getlen())
+  {
+    build_datablock_stub.setro(TRUE);
+    IGrowBuf64::size_type dbl = build_stub_installer_size;
+    IGrowBuf64::size_type left = dbl;
+    while (left > 0)
+    {
+      int l = min(build_filebuflen, left > 0x7fffffff ? (int)0x7fffffff : (int)left);
+      char *dbptr = (char *) build_datablock_stub.get(dbl - left, l);
+#ifdef NSIS_CONFIG_CRC_SUPPORT
+      crc=CRC32(crc,(unsigned char *)dbptr,l);
+#endif
+      if ((int)fp.Fwrite(dbptr,1,l) != l)
+      {
+        ERROR_MSG(_T("Error: can't write %d bytes to output\n"),l);
+        return PS_ERROR;
+      }
+      fp.Fflush();
+      build_datablock_stub.release();
+      left -= l;
+    }
+    build_datablock_stub.setro(FALSE);
+    build_datablock_stub.clear();
+  }
+#endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 #ifdef NSIS_CONFIG_COMPRESSION_SUPPORT
   if (build_compress_whole)
   {
@@ -3044,16 +3181,16 @@ int CEXEBuild::write_output(void)
 
     compressor->End();
 
-    UINT fend = (UINT)fp.Ftell64();
+    UINT64 fend = fp.Ftell64();
 
-    fh.length_of_all_following_data=fend-fd_start+(build_crcchk?sizeof(crc32_t):0);
+    fh.length_of_all_following_data=(DWORD)(fend-fd_start+(build_crcchk?sizeof(crc32_t):0));
     INFO_MSG(
-      _T("%10d / %d bytes\n"),
-      fend - fd_start,
-      data_block_size_before_uninst + fh.length_of_header + sizeof(firstheader) + uninstall_size_full
+      _T("%10u / %u bytes\n"),
+      (DWORD)(fend - fd_start),
+      (DWORD)((UINT64)(data_block_size_before_uninst + fh.length_of_header + sizeof(firstheader) + uninstall_size_full))
     );
 
-    fp.Fseek64(fd_start,SEEK_SET);
+    fp.Fseek(fd_start,SEEK_SET);
 
     try
     {
@@ -3071,7 +3208,7 @@ int CEXEBuild::write_output(void)
     if (build_crcchk)
     {
       // check rest of CRC
-      fp.Fseek64(fd_start,SEEK_SET);
+      fp.Fseek(fd_start,SEEK_SET);
       for (;;)
       {
         char buf[32768];
@@ -3087,6 +3224,22 @@ int CEXEBuild::write_output(void)
 
   if (build_crcchk)
   {
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+    if (build_stub_installer_size && build_external_file == OFM_STUB)
+    {
+      total_usize+=sizeof(int);
+      XXH32_hash_t rhash = FIX_ENDIAN_INT32(hash_ex);
+#ifdef NSIS_CONFIG_CRC_SUPPORT
+      crc=CRC32(crc,(unsigned char *)&rhash,sizeof(XXH32_hash_t));
+#endif //NSIS_CONFIG_CRC_SUPPORT
+      if (fp.Fwrite(&rhash,1,sizeof(XXH32_hash_t)) != sizeof(XXH32_hash_t))
+      {
+        ERROR_MSG(_T("Error: can't write %d bytes to output\n"),sizeof(XXH32_hash_t));
+        return PS_ERROR;
+      }
+      if (build_datablock.getlen()) INFO_MSG(_T("Hash ExFile (0x%08X):          4 / 4 bytes\n"),hash_ex);
+    }
+#endif
     total_usize+=sizeof(int);
     int rcrc = FIX_ENDIAN_INT32(crc);
     if (fp.Fwrite(&rcrc,1,sizeof(crc32_t)) != sizeof(crc32_t))
@@ -3098,18 +3251,16 @@ int CEXEBuild::write_output(void)
   }
   INFO_MSG(_T("\n"));
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-  if (build_external_file)
+  if ((build_external_file == OFM_DATA || build_external_file == OFM_STUB) && build_datablock.getlen())
   {
-    UINT fileend = (UINT)fp.Ftell64();
+    UINT64 fileend = fp.Ftell64();
     UINT pc=(UINT)(((UINT64)fileend*1000)/(total_usize));
     INFO_MSG(_T("Totals:\n"));
     INFO_MSG(_T("Exe size:                 %10u / %u bytes (%u.%u%%)\n"),
-      fileend,total_usize,pc/10,pc%10);
-
-    INT64 fileend64 = fp_ex.Ftell64();
+      (DWORD)fileend,(DWORD)total_usize,pc/10,pc%10);
 
     FriendlySize us(total_usize_ex, GFSF_BYTESIFPOSSIBLE); // uncompressed installer size
-    FriendlySize cs(fileend64, GFSF_BYTESIFPOSSIBLE | (us.UInt()==total_usize_ex ? GFSF_HIDEBYTESCALE : 0)); // compressed installer size
+    FriendlySize cs(fp_ex.Ftell64(), GFSF_BYTESIFPOSSIBLE | (us.UInt()==total_usize_ex ? GFSF_HIDEBYTESCALE : 0)); // compressed installer size
 
     INFO_MSG(_T("Bin size:         %18u%") NPRIs _T(" / %u%") NPRIs _T("\n"),
       cs.UInt(),cs.Scale(),us.UInt(),us.Scale());
@@ -3119,46 +3270,13 @@ int CEXEBuild::write_output(void)
   else
 #endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   {
-    DWORD fileend = (DWORD)fp.Ftell64();
+    UINT64 fileend = fp.Ftell64();
     UINT pc=(UINT)(((UINT64)fileend*1000)/(total_usize));
     INFO_MSG(_T("Total size:               %10u / %u bytes (%u.%u%%)\n"),
-      fileend,total_usize,pc/10,pc%10);
+      (DWORD)fileend,(DWORD)total_usize,pc/10,pc%10);
   }
   fp.Fclose();
-  if (postbuild_cmds)
-  {
-    for (struct postbuild_cmd *cmd=postbuild_cmds; cmd; cmd = cmd->next)
-    {
-      TCHAR *cmdstr = cmd->cmd, *cmdstrbuf = NULL;
-      TCHAR *arg = _tcsstr(cmdstr, _T("%1"));
-      if (arg)    // if found, replace %1 by build_output_filename
-      {
-        const size_t cchbldoutfile = _tcslen(build_output_filename);
-        cmdstrbuf = (TCHAR*) malloc( (_tcslen(cmdstr) + cchbldoutfile + 1)*sizeof(TCHAR) );
-        if (!cmdstrbuf)
-        {
-          ERROR_MSG(_T("Error: can't allocate memory for finalize command\n"));
-          return PS_ERROR;
-        }
-        arg -= ((UINT_PTR)cmdstr)/sizeof(TCHAR), arg += ((UINT_PTR)cmdstrbuf)/sizeof(TCHAR);
-        _tcscpy(cmdstrbuf,cmdstr);
-        cmdstr = cmdstrbuf;
-        memmove(arg+cchbldoutfile, arg+2, (_tcslen(arg+2)+1)*sizeof(TCHAR));
-        memmove(arg, build_output_filename, cchbldoutfile*sizeof(TCHAR));
-        //BUGBUG: Should we call PathConvertWinToPosix on build_output_filename?
-      }
-
-      SCRIPT_MSG(_T("\nFinalize command: %") NPRIs _T("\n"),cmdstr);
-      int ret = sane_system(cmdstr);
-      if (!check_external_exitcode(ret, cmd->cmpop, cmd->cmpval))
-      {
-        ERROR_MSG(_T("%") NPRIs _T(" %d, aborting\n"), _T("Finalize command returned"), ret);
-        return PS_ERROR;
-      }
-      if (ret != 0) INFO_MSG(_T("%") NPRIs _T(" %d\n"), _T("Finalize command returned"), ret);
-      free(cmdstrbuf);
-    }
-  }
+  RET_UNLESS_OK(run_postbuild_cmds(postbuild_cmds, build_output_filename, _T("Finalize")));
   print_warnings();
   return PS_OK;
 }
@@ -3245,13 +3363,25 @@ int CEXEBuild::uninstall_generate()
 
     int ents = build_header.blocks[NB_ENTRIES].num;
     int uns = uninstaller_writes_used;
-    IGrowBuf64::size_type uninstdata_offset = build_datablock.getlen();
     crc32_t crc_ico = 0;
+    IGrowBuf64::size_type uninstdata_offset;
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+    set_datablock_mode(build_external_file == OFM_STUB);
+    if (build_external_file == OFM_STUB)
+      uninstdata_offset = build_datablock_stub.getlen();
+    else
+#endif
+    {
+      uninstdata_offset = build_datablock.getlen();
+    }
     if (add_db_data((char *)unicon_data,m_unicon_size,&crc_ico) < 0)
     {
       delete [] unicon_data;
       return PS_ERROR;
     }
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+    set_datablock_mode(0);
+#endif
 
 #ifdef NSIS_CONFIG_CRC_SUPPORT
     {
@@ -3296,7 +3426,7 @@ int CEXEBuild::uninstall_generate()
 #endif
     fh.siginfo=FH_SIG;
     fh.length_of_all_following_data=
-      uhd.getlen()+truncate_cast(int, (size_t)(ubuild_datablock.getlen())+(int)sizeof(firstheader)+(build_crcchk?sizeof(crc32_t):0));
+      uhd.getlen()+truncate_cast(int, (UINT64)(ubuild_datablock.getlen())+(int)sizeof(firstheader)+(build_crcchk?sizeof(crc32_t):0));
 
     MMapBuf udata;
 
@@ -3365,7 +3495,7 @@ int CEXEBuild::uninstall_generate()
       }
 
       firstheader *_fh=(firstheader *)udata.get(0, sizeof(firstheader));
-      _fh->length_of_all_following_data=FIX_ENDIAN_INT32(truncate_cast(int, (size_t)(udata.getlen())+(build_crcchk?sizeof(crc32_t):0)));
+      _fh->length_of_all_following_data=FIX_ENDIAN_INT32(truncate_cast(int, (UINT64)(udata.getlen())+(build_crcchk?sizeof(crc32_t):0)));
       udata.release();
     }
     else
@@ -3414,17 +3544,23 @@ int CEXEBuild::uninstall_generate()
 #endif
 
     crc32_t crc_undata = 0;
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+    set_datablock_mode(build_external_file == OFM_STUB);
+#endif
     if (add_db_data(&udata, &crc_undata) < 0)
       return PS_ERROR;
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+    set_datablock_mode(0);
+#endif
 
     while (ents--)
     {
       if (ent->which == EW_WRITEUNINSTALLER)
       {
         DB_OFFSET off;
-        off.QuadPart = uninstdata_offset;
-        ent->offsets[1] = off.LowPart;
-        ent->offsets[2] = off.HighPart;
+        off.quad_part = uninstdata_offset;
+        ent->offsets[1] = off.low_part;
+        ent->offsets[2] = off.high_part;
         ent->offsets[3] = (int) m_unicon_size;
         ent->offsets[5] = FIX_ENDIAN_INT32(crc_ico);
         ent->offsets[6] = FIX_ENDIAN_INT32(crc_undata);
@@ -3441,7 +3577,16 @@ int CEXEBuild::uninstall_generate()
     uninstall_size_full=fh.length_of_all_following_data+(int)m_unicon_size;
 
     // compressed size
-    uninstall_size=truncate_cast(int, (size_t)(build_datablock.getlen()-uninstdata_offset));
+    DB_OFFSET following_data_off;
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+    if (build_external_file == OFM_STUB)
+      following_data_off.quad_part = build_datablock_stub.getlen()-uninstdata_offset;
+    else
+#endif
+    {
+      following_data_off.quad_part = build_datablock.getlen()-uninstdata_offset;
+    }
+    uninstall_size=following_data_off.low_part;
 
     SCRIPT_MSG(_T("Done!\n"));
   }
@@ -3450,6 +3595,28 @@ int CEXEBuild::uninstall_generate()
 }
 
 #define SWAP(x,y,i) { i _ii; _ii=x; x=y; y=_ii; }
+
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+void CEXEBuild::set_datablock_mode(int stub)
+{
+  if (uninstall_mode) return;
+  if (stub != datablock_mode)
+  {
+    datablock_mode=stub;
+    if (stub)
+    {
+      cur_datablock=&build_datablock_stub;
+      cur_datablock_cache=&build_datablock_stub_cache;
+    }
+    else
+    {
+      cur_datablock=&build_datablock;
+      cur_datablock_cache=&build_datablock_cache;
+    }
+    SWAP(db_full_size_s,db_full_size,UINT64);
+  }
+}
+#endif
 
 void CEXEBuild::set_uninstall_mode(int un)
 {
@@ -3475,8 +3642,13 @@ void CEXEBuild::set_uninstall_mode(int un)
     }
     else
     {
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+      cur_datablock=datablock_mode?&build_datablock_stub:&build_datablock;
+      cur_datablock_cache=datablock_mode?&build_datablock_stub_cache:&build_datablock_cache;
+#else
       cur_datablock=&build_datablock;
       cur_datablock_cache=&build_datablock_cache;
+#endif
       cur_entries=&build_entries;
       cur_instruction_entry_map=&build_instruction_entry_map;
       cur_functions=&build_functions;
@@ -3493,7 +3665,11 @@ void CEXEBuild::set_uninstall_mode(int un)
 
     SWAP(db_opt_save_u,db_opt_save,UINT64);
     SWAP(db_comp_save_u,db_comp_save,int);
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+    SWAP(db_full_size_u,datablock_mode?db_full_size_s:db_full_size,UINT64);
+#else
     SWAP(db_full_size_u,db_full_size,UINT64);
+#endif
   }
 }
 
@@ -3577,34 +3753,20 @@ int CEXEBuild::parse_pragma(LineParser &line)
     if (!diagstate.pop())
       ret = rvWarn, warning_fl(DW_PP_PRAGMA_INVALID, _T("Unexpected"));
   }
-  else // warning: error/warning/disable/enable/default
+  else // warning: error/warning/disable/enable/default <%code%|all> [..]
   {
     for (int ti = 3; ti < line.getnumtokens(); ++ti)
     {
       DIAGCODE code = static_cast<DIAGCODE>(line.gettoken_int(ti));
-      bool all = 0 == line.gettoken_enum(ti, _T("all\0"));
-      if (diagstate.is_valid_code(code))
+      bool all = line.gettoken_enum(ti, _T("all\0")) == 0, isCode = diagstate.is_valid_code(code);
+      switch((isCode||all) ? warnOp : invalidwop)
       {
-        switch(warnOp)
-        {
-        case woperr: diagstate.error(code); break;
-        case wopwar: diagstate.warning(code); break;
-        case wopdis: diagstate.disable(code); break;
-        case wopena: diagstate.enable(code); break;
-        case wopdef: diagstate.def(code); break;
-        default: assert(0);
-        }
-      }
-      else
-      {
-        switch(all ? warnOp : invalidwop)
-        {
-        case woperr: diagstate.set_all(diagstate.werror); break;
-        case wopdis: diagstate.set_all(DiagState::wdisabled); break;
-        case wopena: diagstate.set_all(DiagState::wenabled); break;
-        case wopdef: diagstate.set_all(DiagState::get_default_state()); break;
-        default: ret = rvWarn, warning_fl(DW_PP_PRAGMA_INVALID, _T("Invalid number: \"%") NPRIs _T("\""), line.gettoken_str(ti));
-        }
+      case woperr: all ? diagstate.set_all(DiagState::werror) : diagstate.error(code); break;
+      case wopwar: all ? diagstate.set_all(DiagState::wwarning) : diagstate.warning(code); break;
+      case wopdis: all ? diagstate.set_all(DiagState::wdisabled) : diagstate.disable(code); break;
+      case wopena: all ? diagstate.set_all(DiagState::wenabled) : diagstate.enable(code); break;
+      case wopdef: all ? diagstate.set_all(DiagState::get_default_state()) : diagstate.def(code); break;
+      default: ret = rvWarn, warning_fl(DW_PP_PRAGMA_INVALID, _T("Invalid number: \"%") NPRIs _T("\""), line.gettoken_str(ti));
       }
     }
   }
@@ -4010,6 +4172,12 @@ bool CEXEBuild::IsIntOrUserVar(const LineParser &line, int token) const
 int CEXEBuild::set_target_architecture_data()
 {
   build_strlist.setunicode(build_unicode), ubuild_strlist.setunicode(build_unicode);
+  size_t t64 = is_target_64bit(), i;
+
+  WORD dc = DefaultPEDllCharacteristics;
+  if ((dc & IMAGE_DLLCHARACTERISTICS_DYNAMIC_BASE) && t64) dc |= IMAGE_DLLCHARACTERISTICS_HIGH_ENTROPY_VA;
+  if (m_target_type == TARGET_ARM64) dc &= ~IMAGE_DLLCHARACTERISTICS_NO_SEH; // ARM64 forces exception directory?
+  PEDllCharacteristics = dc;
 
   if (build_unicode)
   {
@@ -4021,19 +4189,36 @@ int CEXEBuild::set_target_architecture_data()
     definedlist.del(_T("NSIS_UNICODE"));
     definedlist.set(_T("NSIS_CHAR_SIZE"), _T("1"));
   }
-  definedlist.set(_T("NSIS_PTR_SIZE"), is_target_64bit() ? _T("8") : _T("4"));
+  definedlist.set(_T("NSIS_PTR_SIZE"), t64 ? _T("8") : _T("4"));
 
-  tstring cpu = get_string_prefix(get_target_suffix(m_target_type), _T("-"));
+  const TCHAR* tsuff = get_target_suffix(m_target_type, _T(""));
+  if (!*tsuff) return PS_ERROR;
+  tstring cpu = get_string_prefix(tsuff, _T("-"));
   definedlist.set(_T("NSIS_CPU"), cpu.c_str()); // Used by Library.nsh to pick the correct RegTool
 
-  definedlist.del(_T("NSIS_IX86"));
-  definedlist.del(_T("NSIS_AMD64"));
-  if (TARGET_AMD64 == m_target_type)
-    definedlist.set(_T("NSIS_AMD64"));
-  else
-    definedlist.set(_T("NSIS_IX86"), build_unicode ? _T("400") : _T("300"));
+  struct { TARGETTYPE tt; const TCHAR *def; const TCHAR *val; } static const tdef[] = {
+    { TARGET_X86ANSI,    _T("NSIS_IX86"),  _T("300") },
+    { TARGET_X86UNICODE, _T("NSIS_IX86"),  _T("400") },
+    { TARGET_AMD64,      _T("NSIS_AMD64"), _T("1")   },
+    { TARGET_ARM64,      _T("NSIS_ARM64"), _T("1")   }
+  };
+  for (i = 0; i < COUNTOF(tdef); ++i) definedlist.del(tdef[i].def);
+  unsigned int success = false;
+  for (i = 0; i < COUNTOF(tdef); ++i) if (tdef[i].tt == m_target_type) definedlist.set(tdef[i].def, tdef[i].val), ++success;
 
-  return PS_OK;
+  return success ? PS_OK : PS_ERROR;
+}
+
+const TCHAR* CEXEBuild::get_target_suffix(CEXEBuild::TARGETTYPE tt, const TCHAR*defval) const
+{
+  switch(tt)
+  {
+  case TARGET_X86ANSI   : return _T("x86-ansi");
+  case TARGET_X86UNICODE: return _T("x86-unicode");
+  case TARGET_AMD64     : return _T("amd64-unicode");
+  case TARGET_ARM64     : return _T("arm64-unicode");
+  default: return defval;
+  }
 }
 
 int CEXEBuild::change_target_architecture(TARGETTYPE tt)
@@ -4073,17 +4258,6 @@ CEXEBuild::TARGETTYPE CEXEBuild::get_target_type(const TCHAR*s) const
     if (!_tcsicmp(get_target_suffix(tt, _T("")),s) && *s) return tt;
   }
   return TARGET_UNKNOWN;
-}
-
-const TCHAR* CEXEBuild::get_target_suffix(CEXEBuild::TARGETTYPE tt, const TCHAR*defval) const
-{
-  switch(tt)
-  {
-  case TARGET_X86ANSI   : return _T("x86-ansi");
-  case TARGET_X86UNICODE: return _T("x86-unicode");
-  case TARGET_AMD64     : return _T("amd64-unicode");
-  default: return defval;
-  }
 }
 
 void CEXEBuild::print_bad_targettype_parameter(const TCHAR*cmdname, const TCHAR*prefix) const
@@ -4156,6 +4330,57 @@ void CEXEBuild::set_code_type_predefines(const TCHAR *value)
     default:
       definedlist.add(_T("__GLOBAL__"));
   }
+}
+
+void CEXEBuild::postbuild_cmd::delete_all()
+{
+  for (struct postbuild_cmd *p = this, *tmp; p;)
+  {
+    tmp = p, p = p->next;
+    delete [] tmp;
+  }
+}
+
+CEXEBuild::postbuild_cmd* CEXEBuild::postbuild_cmd::make(const TCHAR *cmdstr, int cmpop, int cmpval)
+{
+  postbuild_cmd *p = (postbuild_cmd*) (new BYTE[FIELD_OFFSET(postbuild_cmd, cmd[_tcsclen(cmdstr)+!0])]);
+  p->next = NULL, _tcscpy(p->cmd, cmdstr);
+  p->cmpop = cmpop, p->cmpval = cmpval;
+  return p;
+}
+
+int CEXEBuild::run_postbuild_cmds(const postbuild_cmd *cmds, const TCHAR *templatearg_pc1, const TCHAR* commandname)
+{
+  for (const postbuild_cmd *cmd = cmds; cmd; cmd = cmd->next)
+  {
+    const TCHAR *cmdstr = cmd->cmd;
+    TCHAR *arg = _tcsstr(const_cast<TCHAR*>(cmdstr), _T("%1")), *cmdstrbuf = NULL;
+    if (arg) // If found, replace %1 with templatearg_pc1
+    {
+      const size_t cchtpc1 = _tcslen(templatearg_pc1);
+      cmdstrbuf = (TCHAR*) malloc((_tcslen(cmdstr) + cchtpc1 + 1) * sizeof(TCHAR));
+      if (!cmdstrbuf)
+      {
+        ERROR_MSG(_T("Error: Can't allocate memory for %") NPRIs _T(" command\n"), commandname);
+        return PS_ERROR;
+      }
+      arg -= ((UINT_PTR)cmdstr)/sizeof(TCHAR), arg += ((UINT_PTR)cmdstrbuf)/sizeof(TCHAR);
+      _tcscpy(cmdstrbuf, cmdstr), cmdstr = cmdstrbuf;
+      memmove(arg+cchtpc1, arg+2, (_tcslen(arg+2)+1)*sizeof(TCHAR));
+      memmove(arg, templatearg_pc1, cchtpc1*sizeof(TCHAR));
+      //BUGBUG: Should we call PathConvertWinToPosix on templatearg_pc1?
+    }
+    SCRIPT_MSG(_T("\n%") NPRIs _T(" command: %") NPRIs _T("\n"), commandname, cmdstr);
+    int ret = sane_system(cmdstr);
+    if (!check_external_exitcode(ret, cmd->cmpop, cmd->cmpval))
+    {
+      ERROR_MSG(_T("%") NPRIs _T(" command returned %d, aborting\n"), commandname, ret);
+      return PS_ERROR;
+    }
+    if (ret != 0) INFO_MSG(_T("%") NPRIs _T(" command returned %d\n"), commandname, ret);
+    free(cmdstrbuf);
+  }
+  return PS_OK;
 }
 
 int CEXEBuild::check_external_exitcode(int exitcode, int op, int val)

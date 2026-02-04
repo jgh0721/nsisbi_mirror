@@ -27,6 +27,14 @@
 #include <fstream> // (some systems have FILE* in here)
 #endif
 
+typedef union _DB_OFFSET {
+  struct {
+    UINT32 low_part;
+    INT32 high_part;
+  };
+  INT64 quad_part;
+} DB_OFFSET, *PDB_OFFSET;
+
 class IMMap
 {
   public:
@@ -87,7 +95,7 @@ class MMapFile : public IMMap
     * create a temporary file and use it to create a memory map.  This is
     * what's used by MMapBuf to create a Memory Mapped Buffer.
     * 
-    * @param newsize The new size of the file.  Limited to 32-bits.
+    * @param newsize The new size of the file.  Limited to 63-bits.
     */
     void resize(IGrowBuf64::size_type newsize);
 
@@ -218,7 +226,7 @@ class MMapBuf : public IGrowBuf64, public IMMap
     MMapBuf();
     virtual ~MMapBuf();
 
-    IGrowBuf64::size_type add(const void *data, size_t len);
+    IGrowBuf64::size_type add(const void *data, int len);
     void setro(BOOL bRO);
     void resize(IGrowBuf64::size_type newlen);
     IGrowBuf64::size_type getsize() const;

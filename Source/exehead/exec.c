@@ -59,6 +59,10 @@ extra_parameters plugin_extra_parameters = {
 HRESULT g_hres;
 #endif
 
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+extern LARGE_INTEGER g_ex_length;
+#endif
+
 static int NSISCALL ExecuteEntry(entry *entry_);
 
 /**
@@ -483,6 +487,9 @@ static int NSISCALL ExecuteEntry(entry *entry_)
     break;
 #endif
 #ifdef NSIS_SUPPORT_FILE
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+    case EW_EXTRACTSTUBFILE:
+#endif
     case EW_EXTRACTFILE:
       {
         HANDLE hOut;
@@ -553,9 +560,15 @@ static int NSISCALL ExecuteEntry(entry *entry_)
           LARGE_INTEGER offset;
           offset.LowPart = parm2;
           offset.HighPart = parm3;
-
           g_exec_flags.status_update++;
-          ret=GetCompressedDataFromDataBlock(offset.QuadPart,hOut,parm7);
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+          if (which == EW_EXTRACTSTUBFILE)
+            ret=GetCompressedDataFromExeHead(offset.QuadPart,hOut,parm7);
+          else
+#endif
+          {
+            ret=GetCompressedDataFromDataBlock(offset.QuadPart,hOut,parm7);
+          }
           g_exec_flags.status_update--;
         }
 
@@ -583,6 +596,67 @@ static int NSISCALL ExecuteEntry(entry *entry_)
         }
       }
     break;
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+    case EW_VERIFYEXTERNALFILE:
+      {
+        exec_error++;
+        if (g_dbex_hFile != INVALID_HANDLE_VALUE && g_is_stub_installer && g_has_external_file)
+          exec_error--;
+        else if (g_is_stub_installer && g_has_external_file)
+        {
+          TCHAR *buf0 = GetStringFromParm(0x00);
+          
+          if (!validpathspec(buf0))
+          {
+            mystrcpy(buf1, state_exe_path);
+            mystrcpy(buf1, trimextension(buf1));
+            wsprintf(buf0, _T("%s.nsisbin"), buf1);
+          }
+          validate_filename(buf0);
+          g_dbex_hFile = myOpenFile(buf0, GENERIC_READ, OPEN_EXISTING);
+          if (g_dbex_hFile != INVALID_HANDLE_VALUE)
+          {
+#ifdef NSIS_CONFIG_CRC_SUPPORT
+            XXH32_hash_t fhash = 0;
+            XXH32_state_t state;
+            UINT64 left;
+            ULARGE_INTEGER size;
+            
+            if (!g_do_hash)
+            {
+              exec_error--;
+              return 0;
+            }
+#ifdef NSIS_CONFIG_CRC_ANAL
+            size.LowPart = GetFileSize(g_dbex_hFile, &size.HighPart);
+            if (INVALID_FILE_SIZE == size.LowPart || GetLastError())
+              return 0;
+#else
+            size.QuadPart = g_ex_length.QuadPart;
+#endif
+            XXH32_reset(&state, 0);
+            left = size.QuadPart;
+            while (left > 0)
+            {
+              static char temp[32768];
+              DWORD l = (DWORD)(min(left, 32768));
+              if (!ReadExternalFile(temp, l)) break;
+              XXH32_update(&state, temp, l);
+              left -= l;
+            }
+            fhash = XXH32_digest(&state);
+            if (fhash == g_hash)
+#endif
+              exec_error--;
+#ifdef NSIS_CONFIG_CRC_SUPPORT
+            else
+              CloseHandle(g_dbex_hFile), g_dbex_hFile = INVALID_HANDLE_VALUE;
+#endif
+          }
+        }
+      }
+    break;
+#endif//NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 #endif//NSIS_SUPPORT_FILE
 #ifdef NSIS_SUPPORT_DELETE
     case EW_DELETEFILE:
@@ -1290,8 +1364,15 @@ static int NSISCALL ExecuteEntry(entry *entry_)
             LARGE_INTEGER offset;
             offset.LowPart = parm3;
             offset.HighPart = parm4;
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
             // use buf2, buf3 and buf4
-            size = GetCompressedDataFromDataBlockToMemory(offset.QuadPart, data, (3 * NSIS_MAX_STRLEN)*sizeof(TCHAR), parm7);
+            if (g_is_stub_installer)
+              size = GetCompressedDataFromExeHeadToMemory(offset.QuadPart, data, (3 * NSIS_MAX_STRLEN)*sizeof(TCHAR), parm7);
+            else
+#endif
+            {
+              size = GetCompressedDataFromDataBlockToMemory(offset.QuadPart, data, (3 * NSIS_MAX_STRLEN)*sizeof(TCHAR), parm7);
+            }
             LogData2Hex(binbuf, COUNTOF(binbuf), data, size);
             log_printf6(_T("%s: \"%s\\%s\" \"%s\"=\"%s\""),logf,rkn,buf1,buf0,binbuf);
           }
@@ -1592,7 +1673,14 @@ static int NSISCALL ExecuteEntry(entry *entry_)
                 LARGE_INTEGER offset;
                 offset.LowPart = parm1;
                 offset.HighPart = parm2;
-                GetCompressedDataFromDataBlockToMemory(offset.QuadPart,unicon_data,parm3,parm5);
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+                if (g_is_stub_installer)
+                  GetCompressedDataFromExeHeadToMemory(offset.QuadPart,unicon_data,parm3,parm5);
+                else
+#endif
+                {
+                  GetCompressedDataFromDataBlockToMemory(offset.QuadPart,unicon_data,parm3,parm5);
+                }
                 while (*seeker) {
                   struct icondata {
                     DWORD dwSize;
@@ -1607,7 +1695,16 @@ static int NSISCALL ExecuteEntry(entry *entry_)
             }
             myWriteFile(hFile,(char*)filebuf,filehdrsize);
             GlobalFree(filebuf);
-            ret=GetCompressedDataFromDataBlock(-1,hFile,parm6);
+            {
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+              if (g_is_stub_installer)
+                ret=GetCompressedDataFromExeHead(-1,hFile,parm6);
+              else
+#endif
+              {
+                ret=GetCompressedDataFromDataBlock(-1,hFile,parm6);
+              }
+            }
           }
           CloseHandle(hFile);
         }
