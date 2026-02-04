@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2021 Nullsoft and Contributors
+ * Copyright (C) 1999-2023 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -21,7 +21,7 @@
 #include <map>
 #include <set>
 #include "tstring.h"
-#include "growbuf64.h"
+#include "mmap.h"
 #include "crc32.h"
 
 namespace STL 
@@ -63,9 +63,9 @@ class Plugins
     bool IsPluginCommand(const tstring& command) const;
     bool IsKnownPlugin(const tstring& token) const;
     bool GetCommandInfo(const tstring&command, tstring&canoniccmd, tstring&dllPath);
-    IGrowBuf64::size_type GetDllDataHandle(bool uninst, const tstring& command) const;
+    DB_OFFSET GetDllDataHandle(bool uninst, const tstring& command) const;
     crc32_t GetDllCRCValue(bool uninst, const tstring& command) const;
-    void SetDllDataHandle(bool uninst, tstring&canoniccmd, IGrowBuf64::size_type dataHandle, crc32_t crc);
+    void SetDllDataHandle(bool uninst, tstring&canoniccmd, DB_OFFSET dataHandle, crc32_t crc);
     static bool IsPluginCallSyntax(const tstring& token);
     void PrintPluginDirs();
 
@@ -76,8 +76,8 @@ class Plugins
   private: // data members
     std::set<tstring, strnocasecmp> m_commands;
     std::map<tstring, tstring, strnocasecmp> m_dllname_to_path;
-    std::map<tstring, IGrowBuf64::size_type, strnocasecmp> m_dllname_to_inst_datahandle;
-    std::map<tstring, IGrowBuf64::size_type, strnocasecmp> m_dllname_to_unst_datahandle;
+    std::map<tstring, DB_OFFSET, strnocasecmp> m_dllname_to_inst_datahandle;
+    std::map<tstring, DB_OFFSET, strnocasecmp> m_dllname_to_unst_datahandle;
     std::map<tstring, crc32_t, strnocasecmp> m_dllname_to_inst_crc;
     std::map<tstring, crc32_t, strnocasecmp> m_dllname_to_unst_crc;
     std::set<tstring, strnocasecmp> m_dllname_conflicts;

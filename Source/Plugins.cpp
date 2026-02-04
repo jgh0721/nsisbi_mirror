@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2021 Nullsoft and Contributors
+ * Copyright (C) 1999-2023 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -196,13 +196,15 @@ void Plugins::GetExports(const tstring &pathToDll, bool pe64, bool displayInfo)
   }
 }
 
-IGrowBuf64::size_type Plugins::GetDllDataHandle(bool uninst, const tstring& command) const
+DB_OFFSET Plugins::GetDllDataHandle(bool uninst, const tstring& command) const
 {
   const tstring dllname = GetDllName(command);
+  DB_OFFSET error;
+  error.quad_part = -1;
   if (uninst)
-    return get_paired_value(m_dllname_to_unst_datahandle, dllname, (IGrowBuf64::size_type)-1);
+    return get_paired_value(m_dllname_to_unst_datahandle, dllname, error);
   else
-    return get_paired_value(m_dllname_to_inst_datahandle, dllname, (IGrowBuf64::size_type)-1);
+    return get_paired_value(m_dllname_to_inst_datahandle, dllname, error);
 }
 
 crc32_t Plugins::GetDllCRCValue(bool uninst, const tstring& command) const
@@ -214,7 +216,7 @@ crc32_t Plugins::GetDllCRCValue(bool uninst, const tstring& command) const
     return get_paired_value(m_dllname_to_inst_crc, dllname, -1);
 }
 
-void Plugins::SetDllDataHandle(bool uninst, tstring&canoniccmd, IGrowBuf64::size_type dataHandle, crc32_t crc)
+void Plugins::SetDllDataHandle(bool uninst, tstring&canoniccmd, DB_OFFSET dataHandle, crc32_t crc)
 {
   const tstring dllname = GetDllName(canoniccmd);
   if (uninst)
@@ -227,9 +229,9 @@ void Plugins::SetDllDataHandle(bool uninst, tstring&canoniccmd, IGrowBuf64::size
 
 bool Plugins::DllHasDataHandle(const tstring& dllnamelowercase) const
 {
-  IGrowBuf64::size_type h = GetDllDataHandle(false, dllnamelowercase);
-  if (-1 == h) h = GetDllDataHandle(true, dllnamelowercase);
-  return -1 != h;
+  DB_OFFSET h = GetDllDataHandle(false, dllnamelowercase);
+  if (-1 == h.quad_part) h = GetDllDataHandle(true, dllnamelowercase);
+  return -1 != h.quad_part;
 }
 
 bool Plugins::Initialize(const TCHAR*arcsubdir, bool pe64, bool displayInfo)

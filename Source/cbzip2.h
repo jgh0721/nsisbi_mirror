@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2021 Nullsoft and Contributors
+ * Copyright (C) 1999-2023 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -28,22 +28,18 @@ class CBzip2 : public ICompressor {
 
     virtual int Init(int level, unsigned int dict_size) {
       last_ret = !BZ_STREAM_END;
-      stream = new bz_stream;
-      if (!stream) return BZ_MEM_ERROR;
-      return BZ2_bzCompressInit(stream, level, 0, 30);
+      return BZ2_bzCompressInit(&stream, level, 0, 30);
     }
 
     virtual int End() {
-      int ret = BZ2_bzCompressEnd(stream);
-      delete stream;
-      return ret;
+      return BZ2_bzCompressEnd(&stream);
     }
 
     virtual int Compress(bool finish) {
       // act like zlib when it comes to stream ending
       if (last_ret == BZ_STREAM_END && finish)
         return C_FINISHED;
-      last_ret = BZ2_bzCompress(stream, finish?BZ_FINISH:0);
+      last_ret = BZ2_bzCompress(&stream, finish?BZ_FINISH:0);
       
       if (last_ret < 0)
         return last_ret;
@@ -52,25 +48,25 @@ class CBzip2 : public ICompressor {
     }
 
     virtual void SetNextIn(char *in, unsigned int size) {
-      stream->next_in = (unsigned char*) in;
-      stream->avail_in = size;
+      stream.next_in = (unsigned char*) in;
+      stream.avail_in = size;
     }
 
     virtual void SetNextOut(char *out, unsigned int size) {
-      stream->next_out = (unsigned char*) out;
-      stream->avail_out = size;
+      stream.next_out = (unsigned char*) out;
+      stream.avail_out = size;
     }
 
     virtual char* GetNextOut() {
-      return (char*) stream->next_out;
+      return (char*) stream.next_out;
     }
 
     virtual unsigned int GetAvailIn() {
-      return stream->avail_in;
+      return stream.avail_in;
     }
 
     virtual unsigned int GetAvailOut() {
-      return stream->avail_out;
+      return stream.avail_out;
     }
 
     virtual const TCHAR* GetName() {
@@ -94,7 +90,7 @@ class CBzip2 : public ICompressor {
     }
 
   private:
-    bz_stream *stream;
+    bz_stream stream;
     int last_ret;
 };
 

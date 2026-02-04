@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2021 Nullsoft and Contributors
+ * Copyright (C) 1999-2023 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -171,12 +171,14 @@ enum myGetProcAddressFunctions {
   MGA_GetDiskFreeSpaceEx,
   MGA_GetUserDefaultUILanguage,
 #endif
+  MGA_GetSystemInfo,
 #if !defined(_WIN64) || defined(_M_IA64)
   MGA_RegDeleteKeyEx,
 #endif
   MGA_InitiateShutdown,
   MGA_SHGetKnownFolderPath,
   MGA_IsUserAnAdmin,
+  MGA_SHCloneSpecialIDList,
 #ifndef _WIN64
   MGA_IsOS,
 #endif

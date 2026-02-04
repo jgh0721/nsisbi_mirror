@@ -37,7 +37,7 @@
  * 
  * This file is a part of the LZ4 compression module for NSIS.
  * 
- * Copyright (C) 2016-2017 Jason Ross (JasonFriday13)
+ * Copyright (C) 2016-2017, 2023 Jason Ross (JasonFriday13)
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -845,9 +845,11 @@ int LZ4_Init(lz4_compstream *stream, int level, int dict_size)
   for (i = 0; i < sizeof(stream->LZ4_State); i++)
     *((char *)&stream->LZ4_State + i) = 0;
 
-  stream->LZ4_State.pInBuf = stream->LZ4_State.pInBufBase;
   stream->LZ4_State.dictSize = dict_size;
   stream->LZ4_State.level = 1;
+  stream->LZ4_State.finish = 0;
+  stream->LZ4_State.in_finish = 0;
+  stream->LZ4_State.out_finish = 0;
 
   return LZ4_OK;
 }
@@ -859,39 +861,63 @@ int LZ4_End(lz4_compstream *stream)
 
 int LZ4_Compress(lz4_compstream *stream, int finish)
 {
-  while (stream->avail_in)
-  {
-    int i, shift, inputBytes = stream->avail_in < LZ4_BLOCK_DATA_SIZE ? stream->avail_in : LZ4_BLOCK_DATA_SIZE;
-    unsigned int min_in = ((unsigned int)LZ4_BLOCK_BUF_SIZE > LZ4_COMPRESSBOUND(inputBytes) + 2) ? (LZ4_COMPRESSBOUND(inputBytes) + 2) : LZ4_BLOCK_BUF_SIZE;
+  if (stream->LZ4_State.finish) return LZ4_STREAM_END;
 
-    if (stream->avail_out < min_in + LZ4_BLOCK_HEADER_SIZE + (finish ? LZ4_BLOCK_HEADER_SIZE : 0))
-      return LZ4_OK;
+  while (!(stream->LZ4_State.in_finish && stream->LZ4_State.out_finish))
+  {
+    if (stream->LZ4_State.out_seeker)
+    {
+      // out condition here
+      unsigned int shift = 0, header_bytes = stream->LZ4_State.out_seeker == stream->LZ4_State.out_buf ? LZ4_BLOCK_HEADER_SIZE : 0;
+      int i, outbytes = (stream->avail_out > (unsigned int)(stream->LZ4_State.out_end - stream->LZ4_State.out_seeker) + header_bytes) ? (unsigned int)(stream->LZ4_State.out_end - stream->LZ4_State.out_seeker) : stream->avail_out - header_bytes;
+
+      if (outbytes < 1)
+        return LZ4_OK;
+
+      if (header_bytes)
+      {
+        unsigned int size = (unsigned int)(stream->LZ4_State.out_end - stream->LZ4_State.out_buf);
+        for (i = 0; i < LZ4_BLOCK_HEADER_SIZE; i++, shift += 8)
+          *stream->next_out++ = (unsigned char)(size >> shift), stream->avail_out--;
+      }
+
+      for (i = 0; i < outbytes; i++)
+        *stream->next_out++ = *stream->LZ4_State.out_seeker++, stream->avail_out--;
+
+      if (stream->LZ4_State.out_seeker == stream->LZ4_State.out_end)
+        stream->LZ4_State.out_seeker = NULL;
+
+      if (!stream->avail_out)
+        stream->LZ4_State.out_finish++;
+    }
+    else
+    {
+      // in condition here
+      if (!stream->avail_in)
+        stream->LZ4_State.in_finish++, stream->LZ4_State.out_finish++;
+      else
+      {
+        int inputBytes = stream->avail_in < LZ4_BLOCK_DATA_SIZE ? stream->avail_in : LZ4_BLOCK_DATA_SIZE;
 
 #ifdef _LZ4_BLOCKONLY // working block only implementation
-    stream->LZ4_State.encCount = LZ4_compress_default(stream->next_in, stream->LZ4_State.pEncBuf, inputBytes, LZ4_BLOCK_BUF_SIZE);
-    if (stream->LZ4_State.encCount <= 0)
-      return LZ4_DATA_ERROR;
-
-    stream->next_in += inputBytes;
-    stream->avail_in -= inputBytes;
+        stream->LZ4_State.encCount = LZ4_compress_default(stream->next_in, stream->LZ4_State.out_buf, inputBytes, LZ4_BLOCK_BUF_SIZE);
+        if (stream->LZ4_State.encCount <= 0)
+          return LZ4_DATA_ERROR;
 #endif
 
 #ifdef _LZ4_STREAMDICT // working stream dictionary implementation
-    for (i = 0; i < inputBytes; i++)
-      *(stream->LZ4_State.pInBuf + i) = *stream->next_in++, --stream->avail_in;
+        stream->LZ4_State.encCount = LZ4_compress_fast_continue(&stream->LZ4_State.lz4Stream, stream->next_in, stream->LZ4_State.out_buf, inputBytes, LZ4_BLOCK_BUF_SIZE, stream->LZ4_State.level);
+        if (stream->LZ4_State.encCount <= 0)
+          return LZ4_DATA_ERROR;
 
-    stream->LZ4_State.encCount = LZ4_compress_fast_continue(&stream->LZ4_State.lz4Stream, stream->LZ4_State.pInBuf, stream->LZ4_State.pEncBuf, inputBytes, LZ4_BLOCK_BUF_SIZE, stream->LZ4_State.level);
-    if (stream->LZ4_State.encCount <= 0)
-      return LZ4_DATA_ERROR;
-
-    LZ4_saveDict(&stream->LZ4_State.lz4Stream, stream->LZ4_State.pDictSave, stream->LZ4_State.encCount);
+        LZ4_saveDict(&stream->LZ4_State.lz4Stream, stream->LZ4_State.pDictSave, stream->LZ4_State.encCount);
 #endif
-
-    for (i = 0, shift = 0; i < LZ4_BLOCK_HEADER_SIZE; ++i, shift += 8)
-      *stream->next_out++ = (unsigned char)(stream->LZ4_State.encCount >> shift), --stream->avail_out;
-
-    for (i = 0; i < stream->LZ4_State.encCount; i++)
-      *stream->next_out++ = stream->LZ4_State.pEncBuf[i], --stream->avail_out;
+        stream->next_in += inputBytes;
+        stream->avail_in -= inputBytes;
+        stream->LZ4_State.out_end = stream->LZ4_State.out_buf + stream->LZ4_State.encCount;
+        stream->LZ4_State.out_seeker = stream->LZ4_State.out_buf;
+      }
+    }
   }
   if (finish && !stream->LZ4_State.finish)
   {
@@ -903,6 +929,7 @@ int LZ4_Compress(lz4_compstream *stream, int finish)
 
     stream->LZ4_State.finish = 1;
   }
+  stream->LZ4_State.in_finish = stream->LZ4_State.out_finish = 0;
   return LZ4_OK;
 }
 

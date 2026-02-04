@@ -17,7 +17,11 @@
 #ifndef __MTCOMPRESS_H__
 #define __MTCOMPRESS_H__
 
-class CMTW
+#include "compressor.h"
+#include "mtw/mtwcommon.h"
+#include "mtw/mtwthreads.h"
+
+class CMTW : public ICompressor
 {
 public:
   enum {
@@ -27,11 +31,13 @@ public:
     LZ4,
   };
   
+  CMTW();
   virtual ~CMTW() {}
 
   void SetCompressor(int which_compressor);
   int GetCompressor();
   int Init(int level, unsigned int dict_size, unsigned int threads);
+  virtual int Init(int level, unsigned int dict_size) { return Init(level, dict_size, 1); }
   virtual int End();
   virtual int Compress(bool finish);
 
@@ -53,6 +59,18 @@ private:
 
   char *next_out;         /* next output byte should be put there */
   unsigned int avail_out; /* remaining free space at next_out */
+
+  int add_threaded_job(const char *in, unsigned int size);
+
+  UINT64 in_seq_number, out_seq_number;
+  bool finished, init;
+
+  char out_buf[MTW_BLOCK_BUF_SIZE];    /* compressed buffer for output */
+  char *out_seeker;                    /* keeps track of where the start of unflushed data is */
+  char *out_end;                       /* end pointer of buffer, so we know when we are finished */
+
+  MT_THREAD_CTX *c_ctx;
+  CINFO compressor_info;
 };
 
 #endif

@@ -57,10 +57,11 @@ static long unsigned int __stdcall worker(void *arg)
 
 int mt_thread_create(MT_THREAD_T* thread, const void* unused, void* (*start_routine) (void*), void* arg)
 {
+    DWORD id;
     (void)unused;
     thread->arg = arg;
     thread->start_routine = start_routine;
-    thread->handle = CreateThread(NULL, 0, worker, thread, 0, NULL);
+    thread->handle = CreateThread(NULL, 0, worker, thread, 0, &id);
 
     if (!thread->handle)
         return GetLastError();

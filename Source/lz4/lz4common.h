@@ -37,7 +37,7 @@
  * 
  * This file is a part of the LZ4 compression module for NSIS.
  * 
- * Copyright (C) 2016-2017 Jason Ross (JasonFriday13)
+ * Copyright (C) 2016-2017, 2023 Jason Ross (JasonFriday13)
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -58,7 +58,7 @@
 #define LZ4_OK 0
 #define LZ4_DATA_ERROR -2
 /* we don't really care what the problem is... */
-#define LZ4_NOT_ENOUGH_MEM -2
+#define LZ4_NOT_ENOUGH_MEM -3
 
 #define LZ4_BLOCK_HEADER_SIZE  2
 #define LZ4_BLOCK_BASE_SIZE    65536

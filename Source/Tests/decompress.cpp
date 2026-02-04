@@ -19,6 +19,10 @@ extern "C" {
 #include "../bzip2/bzlib.h"
 #undef NSIS_COMPRESS_USE_BZIP2
 
+#define NSIS_COMPRESS_USE_LZ4
+#include "../lz4/lz4decompress.h"
+#undef NSIS_COMPRESS_USE_LZ4
+
 #define NSIS_COMPRESS_USE_LZMA
 #include "../7zip/LZMADecode.h"
 #undef NSIS_COMPRESS_USE_LZMA
@@ -69,3 +73,4 @@ extern "C" {
 DECOMPRESSOR(lzmaDecompressor, lzma_stream, lzmaInit, lzmaDecode, unsigned char);
 DECOMPRESSOR(bzip2Decompressor, DState, BZ2_bzDecompressInit, BZ2_bzDecompress, unsigned char);
 DECOMPRESSOR(zlibDecompressor, z_stream, inflateReset, inflate, unsigned char);
+DECOMPRESSOR(lz4Decompressor, lz4_decstream, lz4Init, lz4Decode, unsigned char);

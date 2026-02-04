@@ -2,7 +2,7 @@
  * This file is a part of the zlib compression module for NSIS.
  * 
  * Copyright and license information can be found below.
- * Modifications Copyright (C) 1999-2022 Nullsoft and Contributors
+ * Modifications Copyright (C) 1999-2023 Nullsoft and Contributors
  * 
  * The original zlib source code is available at
  * http://www.zlib.net/
@@ -50,10 +50,7 @@
 extern "C" {
 #endif
 
-#include "../tchar.h"
-//typedef unsigned short TCHAR, _TUCHAR;
 
-//#if 1
 #ifdef EXEHEAD
 
 typedef struct inflate_huft_s FAR inflate_huft;
@@ -182,10 +179,9 @@ typedef struct z_stream_s {
 
 //    TCHAR     *msg;      /* last error message, NULL if no error */
     //struct internal_state FAR *state; /* not visible by applications */
-#if 1
-//#ifdef EXEHEAD
+#ifdef EXEHEAD
     struct inflate_blocks_state blocks;            /* current inflate_blocks state */
-//#else
+#else
     struct internal_state *state;
 #endif
 

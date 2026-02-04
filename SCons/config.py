@@ -102,14 +102,6 @@ cfg.Add(
 
 cfg.Add(
   BoolVariable(
-    'NSIS_CONFIG_LARGE_FILE_SUPPORT',
-    'enables support for making installers that allows source files bigger than 2GB to be added to the installer.',
-    'yes'
-  )
-)
-
-cfg.Add(
-  BoolVariable(
     'NSIS_CONFIG_COMPRESSION_SUPPORT',
     'enables support for making installers that use compression (recommended).',
     'yes'
@@ -478,7 +470,6 @@ AddBoolDefine('NSIS_CONFIG_SILENT_SUPPORT')
 AddBoolDefine('NSIS_CONFIG_VISIBLE_SUPPORT')
 AddBoolDefine('NSIS_CONFIG_ENHANCEDUI_SUPPORT')
 AddBoolDefine('NSIS_CONFIG_EXTERNAL_FILE_SUPPORT')
-AddBoolDefine('NSIS_CONFIG_LARGE_FILE_SUPPORT')
 AddBoolDefine('NSIS_CONFIG_COMPRESSION_SUPPORT')
 AddBoolDefine('NSIS_COMPRESS_BZIP2_SMALLMODE')
 

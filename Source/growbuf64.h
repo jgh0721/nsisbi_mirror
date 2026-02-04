@@ -28,9 +28,7 @@
 class IGrowBuf64
 {
   public:
-    typedef INT64 size_type;
-		static size_type getlimit() { return (size_type)0x7fffffffffffffff; }
-    virtual ~IGrowBuf64() {}
+    typedef UINT64 size_type;
 
     /**
      * Add data to the buffer.

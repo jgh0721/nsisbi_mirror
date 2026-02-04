@@ -14,18 +14,14 @@
  * warranty.
  */
 
-#ifndef _MTWDECOMPRESS_H_
-#define _MTWDECOMPRESS_H_
+#ifndef __MTWDECOMPRESS_H__
+#define __MTWDECOMPRESS_H__
+
+#include "mtwthreads.h"
 
 #if defined (__cplusplus)
 extern "C" {
 #endif
-
-#define MTW_STREAM_END 1
-#define MTW_OK 0
-#define MTW_DATA_ERROR -2
-/* we don't really care what the problem is... */
-#define MTW_NOT_ENOUGH_MEM -2
 
 typedef struct _MTW_DECSTATE {
     char *pInBuf;
@@ -35,7 +31,10 @@ typedef struct _MTW_DECSTATE {
     char *pDecSeeker;
     char *pDecBufEnd;
 
-    unsigned int num_threads;
+    UINT64 d_in_seq_number, d_out_seq_number;
+    int init, d_in_finish;
+    size_t d_num_threads;
+    MT_THREAD_CTX *d_ctx;
 
     int stage;
   } MTW_DECSTATE;
@@ -52,7 +51,7 @@ typedef struct
   MTW_DECSTATE MTW_State;
 } mtw_decstream;
 
-int dmtwInit(mtw_decstream *s, unsigned int num_threads, int is_verbose);
+int dmtwInit(mtw_decstream *s, unsigned int num_threads);
 int dmtwDecode(mtw_decstream *s);
 void dmtwEnd(mtw_decstream *s);
 
@@ -61,4 +60,4 @@ void dmtwEnd(mtw_decstream *s);
 }
 #endif
 
-#endif //__LZ4DECOMPRESS_H
+#endif

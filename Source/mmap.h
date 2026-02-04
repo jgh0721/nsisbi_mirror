@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2021 Nullsoft and Contributors
+ * Copyright (C) 1999-2023 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -22,6 +22,7 @@
 #include "Platform.h"
 #include "growbuf64.h"
 #include "exehead/fileform.h"
+#include "tchar.h"
 
 #ifndef _WIN32
 #include <cstdio> // for FILE*
@@ -39,17 +40,22 @@ typedef union _DB_OFFSET {
 class IMMap
 {
   public:
-    virtual void resize(IGrowBuf64::size_type newlen)=0;
-    virtual IGrowBuf64::size_type getsize() const=0;
-    virtual void *get(IGrowBuf64::size_type offset, IGrowBuf64::size_type size) const=0;
-    virtual void *get(IGrowBuf64::size_type offset, IGrowBuf64::size_type *size) const=0;
-    virtual void *getmore(IGrowBuf64::size_type offset, IGrowBuf64::size_type size) const=0;
+    typedef UINT64 maxfilesizetype;
+    static inline UINT64 getmaxoffset() { return (UINT64)0x7fffffffffffffff; }
+
+    virtual void resize(UINT64 newlen)=0;
+    virtual UINT64 getsize() const=0;
+    virtual void *get(UINT64 offset, size_t size) const=0;
+    virtual void *get(UINT64 offset, size_t *size) const=0;
+    virtual void *getmore(UINT64 offset, size_t size) const=0;
     virtual void release()=0;
     virtual void release(void *view, size_t size)=0;
     virtual void clear()=0;
     virtual void setro(BOOL bRO)=0;
     virtual void flush(size_t num)=0;
     virtual ~IMMap() {}
+
+    virtual bool write_to_external_file(FILE*file, UINT64 size = ~(UINT64)0);
 };
 
 class MMapFile : public IMMap
@@ -59,6 +65,8 @@ class MMapFile : public IMMap
     void operator=(const MMapFile&);
 
   public:
+    static UINT64 getmaxfilesize();
+
     MMapFile();
     virtual ~MMapFile();
 
@@ -77,7 +85,7 @@ class MMapFile : public IMMap
      * Creates the memory mapping object of the file with a mapping size.
      *
      * @param hFile The handle to the opened file.
-     * @param dwSize The size of the memory mapped object.  You cannot set
+     * @param size The size of the memory mapped object. You cannot set
      * this value to zero like with CreateFileMapping() because it will
      * immediately return.  Most likely, you want to set it to the size
      * of the file unless you want to only map a part of the file on
@@ -85,9 +93,22 @@ class MMapFile : public IMMap
      * @return Returns 1 on success, 0 on failure.
      */
 #ifdef _WIN32
-    int  setfile(HANDLE hFile, UINT64 dwSize);
+    bool setfile(HANDLE hFile, UINT64 size);
+private:
+    int internalsetfile(HANDLE hFile, UINT64 dwSize);
 #else
-    int  setfile(int hFile, UINT64 dwSize);
+    bool setfile(FILE*hFile, UINT64 size);
+private:
+    int internalsetfile(int hFile, UINT64 dwSize);
+#endif
+
+public:
+    UINT64 setfile(const TCHAR*fpath);
+
+#ifdef _WIN32
+    static HANDLE openfilehelper(const TCHAR*fpath, UINT64 &size);
+#else
+    static FILE* openfilehelper(const TCHAR*fpath, UINT64 &size);
 #endif
 
    /**
@@ -98,12 +119,12 @@ class MMapFile : public IMMap
     * 
     * @param newsize The new size of the file.  Limited to 63-bits.
     */
-    void resize(IGrowBuf64::size_type newsize);
+    void resize(UINT64 newsize);
 
     /**
      * Size of the memory map object.
      */
-    IGrowBuf64::size_type getsize() const;
+    UINT64 getsize() const;
 
     /**
      * Set the memory map to a particular offset in the file and return the
@@ -113,7 +134,7 @@ class MMapFile : public IMMap
      * @param offset The offset from the beginning of the file.
      * @param size The size of the memory map window.
      */
-    void *get(IGrowBuf64::size_type offset, IGrowBuf64::size_type size) const;
+    void *get(UINT64 offset, size_t size) const;
 
     /**
      * Set the memory map to a particular offset in the file and return the
@@ -124,7 +145,7 @@ class MMapFile : public IMMap
      * @param sizep [in/out] The size of the memory map window.  (In non-Win32
      * systems, the new size is written back out.)
      */
-    void *get(IGrowBuf64::size_type offset, IGrowBuf64::size_type *sizep) const;
+    void *get(UINT64 offset, size_t *sizep) const;
 
     /**
      * This function sets memory map and just hands you the pointer and
@@ -137,7 +158,7 @@ class MMapFile : public IMMap
      * @param offset The offset from the beginning of the file.
      * @param size The size of the memory map window.
      */
-    void *getmore(IGrowBuf64::size_type offset, IGrowBuf64::size_type size) const;
+    void *getmore(UINT64 offset, size_t size) const;
 
     /**
      * Releases the memory map currently being used.  Calls UnMapViewOfFile().
@@ -172,10 +193,10 @@ class MMapFile : public IMMap
 #else
     FILE *m_hFile;
     int m_hFileDesc;
-    mutable IGrowBuf64::size_type m_iMappedSize;
+    mutable UINT64 m_iMappedSize;
 #endif
     mutable void *m_pView;
-    mutable IGrowBuf64::size_type m_iSize;
+    mutable UINT64 m_iSize;
     BOOL m_bReadOnly;
     BOOL m_bTempHandle;
 
@@ -191,12 +212,12 @@ class MMapFake : public IMMap
     MMapFake();
 
     void set(const char *pMem, FIRST_INT_TYPE iSize);
-    IGrowBuf64::size_type getsize() const;
-    void *get(IGrowBuf64::size_type offset, IGrowBuf64::size_type size) const;
-    void *get(IGrowBuf64::size_type offset, IGrowBuf64::size_type *size) const;
-    void *getmore(IGrowBuf64::size_type offset, IGrowBuf64::size_type size) const;
+    UINT64 getsize() const;
+    void *get(UINT64 offset, size_t size) const;
+    void *get(UINT64 offset, size_t *size) const;
+    void *getmore(UINT64 offset, size_t size) const;
 
-    void resize(IGrowBuf64::size_type n);
+    void resize(UINT64 n);
     void release();
     void release(void *p, size_t size);
     void clear();
@@ -205,15 +226,15 @@ class MMapFake : public IMMap
 
   private:
     const char *m_pMem;
-    IGrowBuf64::size_type m_iSize;
+    UINT64 m_iSize;
 };
 
 /**
  * A data structure that can be used to create a scratch file to do
- * work in.  When it's smaller than 16mb, it's all in memory using the
- * GrowBuf class.  But when it gets biggered than 16mb, then it uses
+ * work in. When it's smaller than 16mb, it's all in memory using the
+ * GrowBuf class. But when it gets larger than 16mb, then it uses
  * the MMapFile class to create a memory map to a temporary file and
- * then uses it.  This reduces memory overhead of the installer.
+ * then uses it. This reduces memory overhead of the installer.
  *
  * This is sort of our virtual memory manager.
  */
@@ -222,35 +243,38 @@ class MMapBuf : public IGrowBuf64, public IMMap
   private: // don't copy instances
     MMapBuf(const MMapBuf&);
     void operator=(const MMapBuf&);
-    size_type cur_limit;
 
   public:
     MMapBuf();
     virtual ~MMapBuf();
 
-    void setlimit(size_type limit);
-		size_type getlimit();
+    void setlimit(UINT64 limit);
+    UINT64 getlimit();
 
-    IGrowBuf64::size_type add(const void *data, int len);
+    UINT64 add(const void *data, int len);
     void setro(BOOL bRO);
-    void resize(IGrowBuf64::size_type newlen);
-    IGrowBuf64::size_type getsize() const;
-    IGrowBuf64::size_type getlen() const;
+    void resize(UINT64 newlen);
+    UINT64 getsize() const;
+    UINT64 getlen() const;
     void *get() const;
-    void *get(IGrowBuf64::size_type offset, IGrowBuf64::size_type *sizep) const;
-    void *get(IGrowBuf64::size_type offset, IGrowBuf64::size_type size) const;
-    void *getmore(IGrowBuf64::size_type offset, IGrowBuf64::size_type size) const;
+    void *get(UINT64 offset, size_t *sizep) const;
+    void *get(UINT64 offset, size_t size) const;
+    void *getmore(UINT64 offset, size_t size) const;
     void release();
     void release(void *pView, size_t size);
     void clear();
     void flush(size_t num);
+
+  protected:
+    static inline unsigned int getmodethreshold() { return 16 << 20; }
 
   private:
     GrowBuf64 m_gb;
     MMapFile m_fm;
 
     int m_gb_u;
-    IGrowBuf64::size_type m_alloc, m_used;
+    UINT64 m_alloc, m_used;
+    UINT64 cur_limit;
 };
 
 #endif//__MMAP_H_

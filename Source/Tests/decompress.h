@@ -64,3 +64,21 @@ private:
   void *vs;
 
 };
+
+class lz4Decompressor : public IDecompressor {
+public:
+
+  lz4Decompressor();
+  virtual ~lz4Decompressor();
+
+  virtual void init();
+  virtual void setNextIn(void *buffer, int size);
+  virtual void setNextOut(void *buffer, int size);
+  virtual int getAvailOut();
+  virtual int decompress();
+
+private:
+
+  void *vs;
+
+};

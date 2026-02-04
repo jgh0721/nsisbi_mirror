@@ -18,10 +18,7 @@
  *
  * This file is a part of the multithread wrapper for NSIS.
  * 
- * Modifications - Copyright (C) 2021-2023 Jason Ross (JasonFriday13)
- * 
- * Licensed under the zlib/libpng license (the "License");
- * you may not use this file except in compliance with the License.
+ * Modifications - 2021-2023 Jason Ross (JasonFriday13)
  * 
  * Licence details can be found in the file COPYING.
  * 

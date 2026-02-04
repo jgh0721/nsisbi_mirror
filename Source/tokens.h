@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2021 Nullsoft and Contributors
+ * Copyright (C) 1999-2023 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -131,6 +131,7 @@ enum
   TOK_P_ECHO,
   TOK_P_WARNING,
   TOK_P_ERROR,
+  TOK_P_ASSERT,
 
   TOK_P_VERBOSE,
   TOK_P_PRAGMA,

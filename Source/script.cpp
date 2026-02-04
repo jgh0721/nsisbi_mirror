@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2021 Nullsoft and Contributors
+ * Copyright (C) 1999-2023 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -395,87 +395,11 @@ parse_again:
       return PS_OK;
     }
 
-    int istrue=0, mod=0, logicneg=0;
+    int istrue=0, mod=0;
 
     if (tkid == TOK_P_IF) {
-      const TCHAR *cmdnam = line.gettoken_str(0); // Must save name now before eattoken!
-      if (!_tcscmp(line.gettoken_str(1),_T("!")))
-        logicneg++, line.eattoken();
-
-      if (line.getnumtokens() == 2)
-        istrue = line.gettoken_number(1) || line.gettoken_int(1);
-
-      else if (line.getnumtokens() == 3) {
-        if (!_tcsicmp(line.gettoken_str(1),_T("/fileexists"))) {
-          TCHAR *fc = my_convert(line.gettoken_str(2));
-          tstring dir = get_dir_name(fc), spec = get_file_name(fc);
-          my_convert_free(fc);
-          if (dir == spec) dir = _T("."); 
-
-          boost::scoped_ptr<dir_reader> dr( new_dir_reader() );
-          dr->hack_simpleexcluded().erase(_T("."));
-          dr->read(dir);
-
-          for (dir_reader::iterator fit = dr->files().begin();
-             fit != dr->files().end() && !istrue; fit++)
-          {
-            if (dir_reader::matches(*fit, spec)) istrue = true;
-          }
-          if (!istrue) for (dir_reader::iterator dit = dr->dirs().begin();
-             dit != dr->dirs().end() && !istrue; dit++)
-          {
-            if (dir_reader::matches(*dit, spec)) istrue = true;
-          }
-        }
-        else PRINTHELPEX(cmdnam)
-      }
-
-      else if (line.getnumtokens() == 4) {
-        mod = line.gettoken_enum(2,
-          _T("==\0!=\0S==\0S!=\0")
-          _T("=\0<>\0<=\0<\0>\0>=\0")
-          _T("&\0&&\0|\0||\0")
-          );
-
-        int cnv1 = 1, cnv2 = 1;
-        switch(mod) {
-          case 0:
-            istrue = _tcsicmp(line.gettoken_str(1),line.gettoken_str(3)) == 0; break;
-          case 1:
-            istrue = _tcsicmp(line.gettoken_str(1),line.gettoken_str(3)) != 0; break;
-          case 2:
-            istrue = _tcscmp(line.gettoken_str(1),line.gettoken_str(3)) == 0; break;
-          case 3:
-            istrue = _tcscmp(line.gettoken_str(1),line.gettoken_str(3)) != 0; break;
-          case 4:
-             istrue = line.gettoken_number(1,&cnv1) == line.gettoken_number(3,&cnv2); break;
-          case 5:
-             istrue = line.gettoken_number(1,&cnv1) != line.gettoken_number(3,&cnv2); break;
-          case 6:
-            istrue = line.gettoken_number(1,&cnv1) <= line.gettoken_number(3,&cnv2); break;
-          case 7:
-            istrue = line.gettoken_number(1,&cnv1) <  line.gettoken_number(3,&cnv2); break;
-          case 8:
-            istrue = line.gettoken_number(1,&cnv1) >  line.gettoken_number(3,&cnv2); break;
-          case 9:
-            istrue = line.gettoken_number(1,&cnv1) >= line.gettoken_number(3,&cnv2); break;
-          case 10:
-            istrue = (line.gettoken_int(1,&cnv1) & line.gettoken_int(3,&cnv2)) != 0; break;
-          case 11:
-            istrue = line.gettoken_int(1,&cnv1) && line.gettoken_int(3,&cnv2); break;
-          case 12:
-          case 13:
-            istrue = line.gettoken_int(1,&cnv1) || line.gettoken_int(3,&cnv2); break;
-          default:
-            PRINTHELPEX(cmdnam)
-        }
-        if (!cnv1 || !cnv2) {
-          warning_fl(DW_PARSE_BADNUMBER, _T("Invalid number: \"%") NPRIs _T("\""), line.gettoken_str(!cnv1 ? 1 : 3));
-        }
-      }
-      else PRINTHELPEX(cmdnam)
-        
-      if (logicneg) istrue = !istrue;
+      res = pp_boolifyexpression(line, istrue, true);
+      if (res != PS_OK) return res;
     }
     else {
   
@@ -1769,7 +1693,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
       }
 #endif
       build_external_file = arg;
-      build_datablock.setlimit(build_external_file != OFM_AIO ? (IGrowBuf64::size_type)0x7fffffffffffffff : (IGrowBuf64::size_type)0xffffffff);
+//      build_datablock.setlimit(build_external_file != OFM_AIO ? (UINT64)0x7fffffffffffffff : (UINT32)0xffffffff);
       SCRIPT_MSG(_T("OutFileMode: %") NPRIs _T("\n"),str);
     }
     return PS_OK;
@@ -2559,11 +2483,6 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
       }
 
       int k=line.gettoken_enum(a, _T("zlib\0bzip2\0lzma\0lz4\0"));
-      if (k == 1)
-      {
-        ERROR_MSG(_T("SetCompressor: bzip2 compression is disabled in this beta build due to an obscure codec issue.\n"));
-        return PS_ERROR;
-      }
       switch (k) {
         case 0: compressor->SetCompressor(CMTW::ZLIB); break;
         case 1: compressor->SetCompressor(CMTW::BZIP2); break;
@@ -2645,6 +2564,8 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
     case TOK_P_ECHO:
       SCRIPT_MSG(_T("%") NPRIs _T(" (%") NPRIs _T(":%d)\n"), line.gettoken_str(1),curfilename,linecnt);
     return PS_OK;
+    case TOK_P_ASSERT:
+    return pp_assert(line);
     case TOK_P_SEARCHPARSESTRING:
     return pp_searchparsestring(line);
     case TOK_P_SEARCHREPLACESTRING:
@@ -2996,7 +2917,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
           td.FreeSavedTemplate(dlg);
         }
         catch (exception& err) {
-          ERROR_MSG(_T("Error while triming branding text control: %") NPRIs _T("\n"), CtoTStrParam(err.what()));
+          ERROR_MSG(_T("Error while trimming branding text control: %") NPRIs _T("\n"), CtoTStrParam(err.what()));
           return PS_ERROR;
         }
 #else
@@ -4543,15 +4464,13 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
           set_datablock_mode(build_external_file == OFM_STUB);
 #endif
-          IGrowBuf64::size_type offset = add_db_data(data,data_len,&crc);
+          DB_OFFSET offset = add_db_data(data,data_len,&crc);
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
           set_datablock_mode(0);
 #endif
-          if (offset < 0) return PS_ERROR;
-          DB_OFFSET off;
-          off.quad_part = offset;
-          ent.offsets[3]=off.low_part;
-          ent.offsets[4]=off.high_part;
+          if (offset.quad_part == -1) return PS_ERROR;
+          ent.offsets[3]=offset.low_part;
+          ent.offsets[4]=offset.high_part;
           ent.offsets[5]=REG_BINARY, ent.offsets[6]=none?REG_NONE:multisz?REG_MULTI_SZ:REG_BINARY;
           ent.offsets[7]=FIX_ENDIAN_INT32(crc);
         }
@@ -5277,7 +5196,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
       }
 
       tstring dllName = get_file_name(dllPath);
-      IGrowBuf64::size_type data_handle = m_pPlugins->GetDllDataHandle(!!uninstall_mode, command);
+      DB_OFFSET data_handle = m_pPlugins->GetDllDataHandle(!!uninstall_mode, command);
       crc32_t crc = m_pPlugins->GetDllCRCValue(!!uninstall_mode, command);
       int ret;
 
@@ -5292,7 +5211,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
       wsprintf(tempDLL, _T("$PLUGINSDIR\\%") NPRIs, dllName.c_str()); // DLL name on the end-users machine
 
       // Add the DLL to the installer
-      if (data_handle == -1)
+      if (data_handle.quad_part == -1)
       {
         int files_added=0;
         const int old_build_allowskipfiles=build_allowskipfiles;
@@ -5333,14 +5252,12 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
         DefineInnerLangString(NLF_ERR_WRITING);
         DefineInnerLangString(NLF_EXTRACT);
         DefineInnerLangString(NLF_CANT_WRITE);
-        DB_OFFSET off;
-        off.quad_part = data_handle;
 
         ent.offsets[0]=1; // overwrite off
         ent.offsets[0]|=(MB_RETRYCANCEL|MB_ICONSTOP|(IDCANCEL<<21))<<3;
         ent.offsets[1]=add_string(tempDLL);
-        ent.offsets[2]=off.low_part;
-        ent.offsets[3]=off.high_part;
+        ent.offsets[2]=data_handle.low_part;
+        ent.offsets[3]=data_handle.high_part;
         ent.offsets[4]=0xffffffff;
         ent.offsets[5]=0xffffffff;
         ent.offsets[6]=DefineInnerLangString(NLF_FILE_ERROR);
@@ -5425,7 +5342,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
 }
 
 #ifdef NSIS_SUPPORT_FILE
-int CEXEBuild::do_add_file(const TCHAR *lgss, int attrib, int recurse, int *total_files, const TCHAR *name_override, int generatecode, IGrowBuf64::size_type *data_handle, crc32_t *pcrc, const set<tstring>& excluded, const tstring& basedir, bool dir_created)
+int CEXEBuild::do_add_file(const TCHAR *lgss, int attrib, int recurse, int *total_files, const TCHAR *name_override, int generatecode, DB_OFFSET *data_handle, crc32_t *pcrc, const set<tstring>& excluded, const tstring& basedir, bool dir_created)
 {
   assert(!name_override || !recurse);
 
@@ -5546,70 +5463,48 @@ int CEXEBuild::do_add_file(const TCHAR *lgss, int attrib, int recurse, int *tota
   return PS_OK;
 }
 
-int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, const TCHAR *name_override, int generatecode, IGrowBuf64::size_type *data_handle, crc32_t *pcrc, const TCHAR *which_token_str) {
+int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, const TCHAR *name_override, int generatecode, DB_OFFSET *data_handle, crc32_t *pcrc, const TCHAR *which_token_str) {
   tstring newfn_s = dir + PLATFORM_PATH_SEPARATOR_C + file;
   const TCHAR *newfn = newfn_s.c_str();
   const TCHAR *filename = file.c_str();
   MMapFile mmap;
-  DB_OFFSET len;
+  UINT64 filesize;
 
 #ifdef _WIN32
-  HANDLE hFile = CreateFile(
-    newfn,
-    GENERIC_READ,
-    FILE_SHARE_READ,
-    NULL,
-    OPEN_EXISTING,
-    FILE_ATTRIBUTE_NORMAL | FILE_FLAG_SEQUENTIAL_SCAN,
-    NULL
-  );
+  HANDLE hFile = mmap.openfilehelper(newfn, filesize);
   if (hFile == INVALID_HANDLE_VALUE)
   {
     ERROR_MSG(_T("%") NPRIs _T("File: failed opening file \"%") NPRIs _T("\"\n"),which_token_str,newfn);
     return PS_ERROR;
   }
   MANAGE_WITH(hFile, CloseHandle);
-
-  DWORD high, ret = 0;
-  len.low_part = GetFileSize(hFile, &high);
-  if (INVALID_FILE_SIZE == len.low_part || GetLastError()) ret++;
-  len.high_part = high;
-  if (!mmap.setfile(hFile, len.quad_part) && ret)
-  {
-    ERROR_MSG(_T("%") NPRIs _T("File: failed creating mmap of \"%") NPRIs _T("\"\n"),which_token_str,newfn);
-    return PS_ERROR;
-  }
-#else // !_WIN32
-  int fd = OPEN(newfn, O_RDONLY);
-  if (fd == -1)
+#else
+  FILE *hFile = mmap.openfilehelper(newfn, filesize);
+  if (!hFile)
   {
     ERROR_MSG(_T("%") NPRIs _T("File: failed opening file \"%") NPRIs _T("\"\n"),which_token_str,newfn);
     return PS_ERROR;
   }
-  MANAGE_WITH(fd, close); // Will auto-close(2) fd
-
-  struct stat s;
-  if (fstat(fd, &s)) {
-    ERROR_MSG(_T("%") NPRIs _T("File: failed stating file \"%") NPRIs _T("\"\n"),which_token_str,newfn);
-    return PS_ERROR;
-  }
-  len.quad_part = s.st_size;
-  if (len.quad_part && !mmap.setfile(fd, len.quad_part))
+  MANAGE_WITH(hFile, fclose);
+  const int fd = fileno(hFile);
+#endif
+  if (!mmap.setfile(hFile, filesize) && filesize)
   {
     ERROR_MSG(_T("%") NPRIs _T("File: failed creating mmap of \"%") NPRIs _T("\"\n"),which_token_str,newfn);
     return PS_ERROR;
   }
-#endif // ~_WIN32
+  DWORD len = (DWORD) filesize;
+  if (len != filesize) len = 0xffffffffUL - 1024; // truncate_cast but as large as possible
 
   if (generatecode&1)
-    section_add_size_kb((int)((len.quad_part+1023)/1024));
+    section_add_size_kb((int)((filesize+1023)/1024));
   if (name_override) SCRIPT_MSG(_T("%") NPRIs _T("File: \"%") NPRIs _T("\"->\"%") NPRIs _T("\""),which_token_str,filename,name_override);
   else SCRIPT_MSG(_T("%") NPRIs _T("File: \"%") NPRIs _T("\""),which_token_str,filename);
   if (!build_compress_whole)
     if (build_compress) SCRIPT_MSG(_T(" [compress]"));
   fflush(stdout);
   TCHAR buf[1024];
-  IGrowBuf64::size_type last_build_datablock_used=getcurdbsize();
+  UINT64 last_build_datablock_used=getcurdbsize();
   entry ent={0,};
   if (generatecode)
   {
@@ -5644,35 +5539,34 @@ int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, con
     }
   }
   crc32_t crc = 0;
-  IGrowBuf64::size_type db_offset = add_db_data(&mmap, &crc);
+  DB_OFFSET offset = add_db_data(&mmap, &crc);
+
   mmap.clear();
-  if (db_offset < 0) return PS_ERROR;
-  DB_OFFSET off;
-  off.quad_part = db_offset;
 
-  ent.offsets[2]=off.low_part;
-  ent.offsets[3]=off.high_part;
+  if (offset.quad_part == -1) return PS_ERROR; 
+  ent.offsets[2]=offset.low_part;
+  ent.offsets[3]=offset.high_part;
   ent.offsets[7]=FIX_ENDIAN_INT32(crc);
-
+ 
   if (pcrc)
     *pcrc = ent.offsets[7];
 
   if (data_handle)
-    *data_handle = db_offset;
+    data_handle->quad_part = offset.quad_part;
 
   {
-    IGrowBuf64::size_type s=getcurdbsize()-last_build_datablock_used;
+    UINT64 s=getcurdbsize()-last_build_datablock_used;
     if (s) s-=FIRST_INT_SIZEOF;
-    if (s != len.quad_part)
+    if (s != filesize)
     {
-      FriendlySize us(len.quad_part, GFSF_BYTESIFPOSSIBLE); // uncompressed installer size
-      FriendlySize cs(s, GFSF_BYTESIFPOSSIBLE | (us.UInt()==(len.quad_part <= 0xffffffff ? len.low_part : 0) ? GFSF_HIDEBYTESCALE : 0)); // compressed installer size
+      FriendlySize us(filesize, GFSF_BYTESIFPOSSIBLE); // uncompressed installer size
+      FriendlySize cs(s, GFSF_BYTESIFPOSSIBLE | (us.UInt()==(filesize <= 0xffffffff ? (UINT32)filesize : 0) ? GFSF_HIDEBYTESCALE : 0)); // compressed installer size
       SCRIPT_MSG(_T(" %u%") NPRIs _T(" / %u%") NPRIs _T("\n"),
         cs.UInt(),(!_tcsicmp(cs.Scale(),us.Scale())?_T(""):cs.Scale()),us.UInt(),us.Scale());
     }
     else
     {
-      FriendlySize us(len.quad_part, GFSF_BYTESIFPOSSIBLE); // uncompressed installer size
+      FriendlySize us(filesize, GFSF_BYTESIFPOSSIBLE); // uncompressed installer size
       SCRIPT_MSG(_T(" %u%") NPRIs _T("\n"),us.UInt(),us.Scale());
     }
     if (getcurdbsize() > getcurdblimit())

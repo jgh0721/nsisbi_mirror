@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 2016-2017 Nullsoft and Contributors
+ * Copyright (C) 2016-2017, 2023 JasonFriday13
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -17,6 +17,7 @@
 #ifndef __CLZ4_H__
 #define __CLZ4_H__
 
+#include "lz4/lz4common.h"
 #include "lz4/lz4compress.h"
 
 class CLZ4 : public ICompressor {
@@ -64,16 +65,10 @@ class CLZ4 : public ICompressor {
     virtual const TCHAR* GetErrStr(int err) {
       switch (err)
       {
-      case Z_STREAM_ERROR:
-        return _T("invalid stream - bad call");
-      case Z_DATA_ERROR:
+      case LZ4_DATA_ERROR:
         return _T("data error");
-      case Z_MEM_ERROR:
+      case LZ4_NOT_ENOUGH_MEM:
         return _T("not enough memory");
-      case Z_BUF_ERROR:
-        return _T("buffer error - bad call");
-      case Z_VERSION_ERROR:
-        return _T("version error");
       default:
         return _T("unknown error");
       }

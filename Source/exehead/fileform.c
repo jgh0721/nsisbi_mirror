@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2021 Nullsoft and Contributors
+ * Copyright (C) 1999-2023 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -27,58 +27,14 @@
 #include "../crc32.h"
 #include "../tchar.h"
 
-#ifdef NSIS_CONFIG_COMPRESSION_SUPPORT
-
-#if 1
-
+#include "../mtw/mtwcommon.h"
 #include "../mtw/mtwdecompress.h"
 #define z_stream mtw_decstream
-#define inflateInit(x) dmtwInit(x)
-#define inflateReset(x) dmtwInit((x), get_logical_cpu_count(), 0)
+#define inflateInit(x) dmtwInit((x), get_logical_cpu_count())
+#define inflateReset(x) dmtwInit((x), get_logical_cpu_count())
 #define inflate(x) dmtwDecode(x)
 #define Z_OK MTW_OK
 #define Z_STREAM_END MTW_STREAM_END
-
-#else
-
-#ifdef NSIS_COMPRESS_USE_ZLIB
-#include "../zlib/ZLIB.H"
-#endif
-
-#ifdef NSIS_COMPRESS_USE_LZ4
-#include "../lz4/lz4decompress.h"
-#define z_stream lz4_decstream
-#define inflateInit(x) lz4Init(x)
-#define inflateReset(x) lz4Init(x)
-#define inflate(x) lz4Decode(x)
-#define Z_OK LZ4_OK
-#define Z_STREAM_END LZ4_STREAM_END
-#endif
-
-#ifdef NSIS_COMPRESS_USE_LZMA
-#include "../7zip/LZMADecode.h"
-#define z_stream lzma_stream
-#define inflateInit(x) lzmaInit(x)
-#define inflateReset(x) lzmaInit(x)
-#define inflate(x) lzmaDecode(x)
-#define Z_OK LZMA_OK
-#define Z_STREAM_END LZMA_STREAM_END
-#endif
-
-#ifdef NSIS_COMPRESS_USE_BZIP2
-#include "../bzip2/bzlib.h"
-
-#define z_stream DState
-#define inflateInit(x) BZ2_bzDecompressInit(x)
-#define inflateReset(x) BZ2_bzDecompressInit(x)
-
-#define inflate(x) BZ2_bzDecompress(x)
-#define Z_OK BZ_OK
-#define Z_STREAM_END BZ_STREAM_END
-#endif//NSIS_COMPRESS_USE_BZIP2
-
-#endif
-#endif//NSIS_CONFIG_COMPRESSION_SUPPORT
 
 struct block_header g_blocks[BLOCKS_NUM];
 header *g_header;
@@ -200,7 +156,7 @@ const TCHAR * NSISCALL loadHeaders(int cl_flags)
 {
   UINT32 length_of_all_following_data, left;
 #ifdef NSIS_CONFIG_CRC_SUPPORT
-  crc32_t crc = 0, crc_header;
+  crc32_t crc = 0, crc_header = 0;
 #endif//NSIS_CONFIG_CRC_SUPPORT
 
   void *data;
@@ -469,7 +425,7 @@ FIRST_INT_TYPE NSISCALL _dodecomp(int exehead_only, INT64 offset, HANDLE hFileOu
   char *outbuffer;
   int outbuffer_len=outbuf?outbuflen:OBUFSIZE;
   FIRST_INT_TYPE retval=0;
-  FIRST_INT_TYPE input_len;
+  FIRST_INT_TYPE input_len,input_len_orig;
 #ifdef NSIS_CONFIG_CRC_SUPPORT
   crc32_t crc = 0;
 #endif
@@ -477,10 +433,8 @@ FIRST_INT_TYPE NSISCALL _dodecomp(int exehead_only, INT64 offset, HANDLE hFileOu
   outbuffer = outbuf?(char*)outbuf:(inbuffer+IBUFSIZE);
 
   mySetFilePointer(offset, exehead_only);
-  if (!myReadFileData((LPVOID)&input_len, FIRST_INT_SIZEOF, exehead_only)) return -3;
-#ifdef NSIS_CONFIG_CRC_SUPPORT
-  if (g_do_crc) crc = CRC32(crc, (unsigned char*)&input_len, FIRST_INT_SIZEOF);
-#endif
+  if (!myReadFileData((LPVOID)&input_len_orig, FIRST_INT_SIZEOF, exehead_only)) return -3;
+  input_len = input_len_orig;
 
 #ifdef NSIS_CONFIG_COMPRESSION_SUPPORT
   if (input_len & FIRST_INT_FLAG) // compressed
@@ -565,7 +519,11 @@ FIRST_INT_TYPE NSISCALL _dodecomp(int exehead_only, INT64 offset, HANDLE hFileOu
         if (err==Z_STREAM_END)
         {
 #ifdef NSIS_CONFIG_CRC_SUPPORT
-          if (g_do_crc && crc != ex_crc) return -3;
+          if (g_do_crc)
+          {
+            crc = CRC32(crc, (unsigned char*)&input_len_orig, FIRST_INT_SIZEOF);
+            if (crc != ex_crc) return -3;
+          }
 #endif
           return retval;
         }
@@ -600,7 +558,11 @@ FIRST_INT_TYPE NSISCALL _dodecomp(int exehead_only, INT64 offset, HANDLE hFileOu
     }
   }
 #ifdef NSIS_CONFIG_CRC_SUPPORT
-  if (g_do_crc && crc != ex_crc) return -3;
+  if (g_do_crc)
+  {
+    crc = CRC32(crc, (unsigned char*)&input_len_orig, FIRST_INT_SIZEOF);
+    if (crc != ex_crc) return -3;
+  }
 #endif
   return retval;
 }
@@ -676,11 +638,12 @@ static int NSISCALL __ensuredata(INT64 amount)
   return 0;
 }
 
+
 FIRST_INT_TYPE NSISCALL _dodecomp(int exehead_only, INT64 offset, HANDLE hFileOut, unsigned char *outbuf, int outbuflen, crc32_t ex_crc)
 {
   crc32_t crc = 0;
   DWORD r;
-  FIRST_INT_TYPE input_len;
+  FIRST_INT_TYPE input_len, input_len_orig;
   FIRST_INT_TYPE retval;
   if (offset>=0)
   {
@@ -694,10 +657,8 @@ FIRST_INT_TYPE NSISCALL _dodecomp(int exehead_only, INT64 offset, HANDLE hFileOu
   retval=__ensuredata(FIRST_INT_SIZEOF);
   if (retval<0) return retval;
 
-  if (!myReadFile(dbd_hFile,(LPVOID)&input_len,FIRST_INT_SIZEOF)) return -3;
-#ifdef NSIS_CONFIG_CRC_SUPPORT
-  if (g_do_crc) crc = CRC32(crc, (unsigned char*)&input_len, FIRST_INT_SIZEOF);
-#endif
+  if (!myReadFile(dbd_hFile,(LPVOID)&input_len_orig,FIRST_INT_SIZEOF)) return -3;
+  input_len = input_len_orig;
   dbd_pos+=FIRST_INT_SIZEOF;
 
   retval=__ensuredata(input_len);
@@ -728,7 +689,11 @@ FIRST_INT_TYPE NSISCALL _dodecomp(int exehead_only, INT64 offset, HANDLE hFileOu
     dbd_pos+=r;
   }
 #ifdef NSIS_CONFIG_CRC_SUPPORT
-  if (g_do_crc && crc != ex_crc) return -3;
+  if (g_do_crc)
+  {
+    crc = CRC32(crc, (unsigned char*)&input_len_orig, FIRST_INT_SIZEOF);
+    if (crc != ex_crc) return -3;
+  }
 #endif
   return retval;
 }

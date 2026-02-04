@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2021 Nullsoft and Contributors
+ * Copyright (C) 1999-2023 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -120,6 +120,7 @@ int NSISCALL ExecuteCallbackFunction(int num)
 #endif
 
 static TCHAR g_bufs[5][NSIS_MAX_STRLEN];
+static int *g_parms;
 
 void NSISCALL update_status_text_buf1(int strtab)
 {
@@ -127,20 +128,19 @@ void NSISCALL update_status_text_buf1(int strtab)
 }
 
 #ifdef _WIN64
-static INT_PTR NSISCALL GetIntPtrFromParmEx(const int *parms, int id)
+static INT_PTR NSISCALL GetIntPtrFromParm(int id)
 {
-  return strtoiptr(GetNSISStringTT(parms[id]));
+  return strtoiptr(GetNSISStringTT(g_parms[id]));
 }
-#define GetIntPtrFromParm(id_) GetIntPtrFromParmEx(parms, id_)
 #else
-#define GetIntPtrFromParm(id_) ( (INT32)(GetIntFromParmEx(parms, id_).LowPart) )
+#define GetIntPtrFromParm(id_) ( (INT32)(GetIntFromParmEx(id_).LowPart) )
 #endif
 #define GetHwndFromParm(id_) ( (HWND)GetIntPtrFromParm(id_) )
 #define GetIntFromParm(id_) ( (INT32)(UINT32)GetIntPtrFromParm(id_) )
-static LARGE_INTEGER GetIntFromParmEx(const int *parms, int id)
+static LARGE_INTEGER GetIntFromParmEx(int id)
 {
   LARGE_INTEGER v;
-  const TCHAR *p = GetNSISStringTT(parms[id]);
+  const TCHAR *p = GetNSISStringTT(g_parms[id]);
   v.LowPart = myatoi(p), v.HighPart = *p;
   return v; // HighPart is non-zero if the string is not empty
 }
@@ -152,14 +152,13 @@ static LARGE_INTEGER GetIntFromParmEx(const int *parms, int id)
 // the string to expand gets modified.
 // When calling this function with numbers like 0x13, it means create the string
 // from the string ID found in entry.offset[3] and put it into g_bufs[1].
-static TCHAR * NSISCALL GetStringFromParmEx(const int *parms, int id_)
+static TCHAR * NSISCALL GetStringFromParm(int id_)
 {
   int id = id_ < 0 ? -id_ : id_;
-  TCHAR *result = GetNSISString(g_bufs[id >> 4], parms[id & 0xF]);
+  TCHAR *result = GetNSISString(g_bufs[id >> 4], g_parms[id & 0xF]);
   if (id_ < 0) validate_filename(result);
   return result;
 }
-#define GetStringFromParm(id_) GetStringFromParmEx(parms, id_)
 
 #ifdef NSIS_SUPPORT_REGISTRYFUNCTIONS
 static HKEY NSISCALL GetRegRootKey(int RootKey)
@@ -167,12 +166,11 @@ static HKEY NSISCALL GetRegRootKey(int RootKey)
   if (RootKey < 0) return (HKEY) (UINT_PTR) RootKey;
   return (HKEY) ((UINT_PTR) HKEY_CURRENT_USER + RootKey + g_exec_flags.all_user_var); // SHCTX[32|64|ANY]: HKEY_CURRENT_USER + 1 == HKEY_LOCAL_MACHINE
 }
-static HKEY NSISCALL RegOpenScriptKeyEx(const int *parms, REGSAM RS)
+static HKEY NSISCALL RegOpenScriptKey(REGSAM RS)
 {
   HKEY hKey;
-  return RegKeyOpen(GetRegRootKey(parms[1]), GetStringFromParm(0x22), RS|KEY_FROMSCRIPT, &hKey) ? NULL : hKey;
+  return RegKeyOpen(GetRegRootKey(g_parms[1]), GetStringFromParm(0x22), RS|KEY_FROMSCRIPT, &hKey) ? NULL : hKey;
 }
-#define RegOpenScriptKey(rs_) RegOpenScriptKeyEx(parms, rs_)
 static HKEY NSISCALL RegCreateScriptKey(int RootKey, LPCTSTR SubKey, REGSAM RS)
 {
   HKEY hKey;
@@ -262,7 +260,6 @@ static int NSISCALL ExecuteEntry(entry *entry_)
   entry lent = *entry_;
 
 #define which (lent.which)
-#define parms (lent.offsets)
 #define parm0 (lent.offsets[0])
 #define parm1 (lent.offsets[1])
 #define parm2 (lent.offsets[2])
@@ -279,6 +276,15 @@ static int NSISCALL ExecuteEntry(entry *entry_)
   //var3 = g_usrvars[parm3];
   //var4 = g_usrvars[parm4];
   //var5 = g_usrvars[parm5];
+
+#if __GNUC__ >= 12
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdangling-pointer"
+#endif
+  g_parms = lent.offsets;
+#if __GNUC__ >= 12
+#pragma GCC diagnostic pop
+#endif
 
   switch (which)
   {
@@ -683,7 +689,7 @@ static int NSISCALL ExecuteEntry(entry *entry_)
     break;
     case EW_ASSIGNVAR:
       {
-        LARGE_INTEGER newlenex=GetIntFromParmEx(parms, 2);
+        LARGE_INTEGER newlenex=GetIntFromParmEx(2);
         int start=GetIntFromParm(3), newlen=newlenex.LowPart;
         TCHAR *p=var0, *buf0=GetStringFromParm(0x01);
         int srclen=mystrlen(buf0);

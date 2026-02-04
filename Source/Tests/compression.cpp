@@ -8,6 +8,7 @@
 #include "decompress.h"
 
 #include "../cbzip2.h"
+#include "../clz4.h"
 #include "../clzma.h"
 #include "../czlib.h"
 
@@ -121,6 +122,23 @@ public:
 
 };
 
+class lz4CompressionTest : public CompressionTest {
+
+  CPPUNIT_TEST_SUITE( lz4CompressionTest );
+  CPPUNIT_TEST( test );
+  CPPUNIT_TEST_SUITE_END();
+
+public:
+
+  void test() {
+    CLZ4 compressor;
+    lz4Decompressor decompressor;
+
+    testCompressDecompress(compressor, decompressor);
+  }
+
+};
+
 class lzmaCompressionTest : public CompressionTest {
 
   CPPUNIT_TEST_SUITE( lzmaCompressionTest );
@@ -156,5 +174,6 @@ public:
 };
 
 CPPUNIT_TEST_SUITE_REGISTRATION( bzip2CompressionTest );
+CPPUNIT_TEST_SUITE_REGISTRATION( lz4CompressionTest );
 CPPUNIT_TEST_SUITE_REGISTRATION( lzmaCompressionTest );
 CPPUNIT_TEST_SUITE_REGISTRATION( zlibCompressionTest );

@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2021 Nullsoft and Contributors
+ * Copyright (C) 1999-2023 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -44,25 +44,16 @@
 
 #define MAX_ENTRY_OFFSETS 8
 
-#ifdef NSIS_CONFIG_LARGE_FILE_SUPPORT
-#  define FIRST_INT_TYPE INT64 // must be a signed type for error handling to work properly
-#  ifdef _MSC_VER // old mingw32 doesn't have i64 support, and a typecast doesn't work either
-#    define FIRST_INT_MAXDATA 0x7ffffffffffffff7i64 // LLONG_MAX - sizeof(INT64)
-#    define FIRST_INT_FLAG    0x8000000000000000i64
-#    define FIRST_INT_MASK    0x7fffffffffffffffi64
-#  else
-#    define FIRST_INT_MAXDATA 0x7ffffffffffffff7LL // LLONG_MAX - sizeof(INT64)
-#    define FIRST_INT_FLAG    0x8000000000000000LL
-#    define FIRST_INT_MASK    0x7fffffffffffffffLL
-#  endif
-#  define FIRST_INT_FIX_ENDIAN FIX_ENDIAN_INT64
+#define FIRST_INT_TYPE INT64 // must be a signed type for error handling to work properly
+#ifdef _MSC_VER // old mingw32 doesn't have i64 support, and a typecast doesn't work either
+#  define FIRST_INT_FLAG 0x8000000000000000i64
+#  define FIRST_INT_MASK 0x7fffffffffffffffi64
 #else
-#  define FIRST_INT_TYPE INT32 // must be a signed type for error handling to work properly
-#  define FIRST_INT_MAXDATA 0x7ffffffb // INT_MAX - sizeof(INT32)
-#  define FIRST_INT_FLAG    0x80000000
-#  define FIRST_INT_MASK    0x7fffffff
-#  define FIRST_INT_FIX_ENDIAN FIX_ENDIAN_INT32
+#  define FIRST_INT_FLAG 0x8000000000000000LL
+#  define FIRST_INT_MASK 0x7fffffffffffffffLL
 #endif
+#define FIRST_INT_MAXDATA FIRST_INT_MASK
+#define FIRST_INT_FIX_ENDIAN FIX_ENDIAN_INT64
 #define FIRST_INT_SIZEOF ((FIRST_INT_TYPE)sizeof(FIRST_INT_TYPE))
 
 // if you want people to not be able to decompile your installers as easily,
@@ -250,9 +241,7 @@ enum
 #  define FH_FLAGS_FORCE_CRC 8
 #endif
 #define FH_FLAGS_LONG_DB_OFFSET 16
-#ifdef NSIS_CONFIG_LARGE_FILE_SOURCE
-#  define FH_FLAGS_LARGE_FILE_SOURCE 32
-#endif
+#define FH_FLAGS_LARGE_FILE_SOURCE 32
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 #  define FH_FLAGS_EXTERNAL_FILE_SUPPORT 64
 #  define FH_FLAGS_HAS_EXTERNAL_FILE 128
@@ -654,7 +643,7 @@ typedef struct {
 // the following are only used/implemented in exehead, not makensis.
 
 #if NSIS_MAX_EXEDATASIZE <= 0xffffffffUL
-#define MAXEXEDATASIZETYPE UINT // Maximum size of .exe including compressed installer data. (Unsigned allows size including 3rd-party appeded data to be 4 GiB instead of 2 GiB)
+#define MAXEXEDATASIZETYPE UINT // Maximum size of .exe including compressed installer data. (Unsigned allows size including 3rd-party appended data to be 4 GiB instead of 2 GiB)
 #endif
 #define MAXSIZETYPE UINT
 

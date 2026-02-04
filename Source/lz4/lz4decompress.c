@@ -37,7 +37,7 @@
  * 
  * This file is a part of the LZ4 compression module for NSIS.
  * 
- * Copyright (C) 2016-2017 Jason Ross (JasonFriday13)
+ * Copyright (C) 2016-2017, 2023 Jason Ross (JasonFriday13)
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -182,58 +182,58 @@ int lz4Decode(lz4_decstream *s)
       if (s->LZ4_State.decBytes < 0)
         return LZ4_DATA_ERROR;
       s->LZ4_State.inCount = 0;
-      s->LZ4_State.decCount = s->LZ4_State.decBytes;
+        s->LZ4_State.pDecBufEnd = s->LZ4_State.pDecBuf + s->LZ4_State.decBytes;
+        s->LZ4_State.pDecSeeker = s->LZ4_State.pDecBuf;
       s->LZ4_State.stage = LZ4D_FLUSHOUT;
 #endif
 
 #ifdef _LZ4_STREAMDICT
       {
-        int i;
-        s->LZ4_State.decBytes = LZ4_decompress_safe_continue(&s->LZ4_State.lz4StreamDecode, s->LZ4_State.pInBuf, s->LZ4_State.pDecBuf, s->LZ4_State.inCount, LZ4_BLOCK_DATA_SIZE);
-        if (s->LZ4_State.decBytes < 0)
+        int i, decBytes = LZ4_decompress_safe_continue(&s->LZ4_State.lz4StreamDecode, s->LZ4_State.pInBuf, s->LZ4_State.pDecBuf, s->LZ4_State.inCount, LZ4_BLOCK_DATA_SIZE);
+
+        if (decBytes < 0)
           return LZ4_DATA_ERROR;
 
-        for (i = 0; i < LZ4_BLOCK_DATA_SIZE - s->LZ4_State.decBytes; ++i)
-          s->LZ4_State.pDictSave[i] = s->LZ4_State.pDictSave[i + LZ4_BLOCK_DATA_SIZE - s->LZ4_State.decBytes];
+        for (i = 0; i < LZ4_BLOCK_DATA_SIZE - decBytes; ++i)
+          s->LZ4_State.pDictSave[i] = s->LZ4_State.pDictSave[i + LZ4_BLOCK_DATA_SIZE - decBytes];
 
-        for (i = 0; i < s->LZ4_State.decBytes; ++i)
-          s->LZ4_State.pDictSave[i + LZ4_BLOCK_DATA_SIZE - s->LZ4_State.decBytes] = s->LZ4_State.pDecBuf[i];
+        for (i = 0; i < decBytes; ++i)
+          s->LZ4_State.pDictSave[i + LZ4_BLOCK_DATA_SIZE - decBytes] = s->LZ4_State.pDecBuf[i];
 
         LZ4_setStreamDecode(&s->LZ4_State.lz4StreamDecode, s->LZ4_State.pDictSave, LZ4_BLOCK_DATA_SIZE);
         s->LZ4_State.inCount = 0;
-        s->LZ4_State.decCount = s->LZ4_State.decBytes;
+        s->LZ4_State.pDecBufEnd = s->LZ4_State.pDecBuf + decBytes;
+        s->LZ4_State.pDecSeeker = s->LZ4_State.pDecBuf;
         s->LZ4_State.stage = LZ4D_FLUSHOUT;
       }
 #endif
     case LZ4D_FLUSHOUT:
       {
-        unsigned int i;
-
-        if (s->avail_out && s->LZ4_State.decCount)
+        if (s->LZ4_State.pDecSeeker)
         {
-          if (s->LZ4_State.decCount > s->LZ4_State.bufCount)
+          if (s->LZ4_State.pDecSeeker != s->LZ4_State.pDecBufEnd)
           {
-            unsigned int copyLimit = s->LZ4_State.decCount - s->LZ4_State.bufCount > s->avail_out ? s->avail_out : s->LZ4_State.decCount - s->LZ4_State.bufCount;
-            for (i = 0; i < copyLimit; i++)
-              *s->next_out++ = *(s->LZ4_State.pDecBuf + s->LZ4_State.bufCount + i), --s->avail_out;
-            s->LZ4_State.bufCount += i;
-            return LZ4_OK;
+            if (s->avail_out)
+            {
+              size_t i, outbytes = s->avail_out > (unsigned int)(s->LZ4_State.pDecBufEnd - s->LZ4_State.pDecSeeker) ? (unsigned int)(s->LZ4_State.pDecBufEnd - s->LZ4_State.pDecSeeker) : s->avail_out;
+
+              for (i = 0; i < outbytes; i++)
+                *s->next_out++ = *s->LZ4_State.pDecSeeker++, s->avail_out--;
+            }
+            else
+              return LZ4_OK;
           }
           else
           {
-            s->LZ4_State.decCount = 0;
-            s->LZ4_State.bufCount = 0;
+            s->LZ4_State.pDecSeeker = NULL;
             break;
           }
         }
-        else
+        else // otherwise continue the processing loop
         {
-          s->LZ4_State.decCount = 0;
-          s->LZ4_State.bufCount = 0;
-          s->LZ4_State.inCount = 0;            
-          s->LZ4_State.blockLength = 0;
+          s->LZ4_State.stage = LZ4D_START;
           if (s->avail_in)
-            s->LZ4_State.stage = LZ4D_START;
+            break;
           else
             return LZ4_OK;
         }

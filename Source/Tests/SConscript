@@ -6,6 +6,7 @@ tests = Split("""
 	DialogTemplate.cpp
 	endian.cpp
 	mmap.cpp
+	Platform.cpp
 	ResourceEditor.cpp
 	specmatch.cpp
 	textrunner.cpp
@@ -63,6 +64,14 @@ zlib_exehead_files = Split("""
 """)
 
 required_exehead += zlib_exehead_files
+
+lz4_files = Split("""
+	lz4/lz4common.c
+	lz4/lz4compress.c
+	lz4/lz4decompress.c
+""")
+
+required += lz4_files
 
 cppunitlibs = Split("""
 	cppunit

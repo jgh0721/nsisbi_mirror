@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2021 Nullsoft and Contributors
+ * Copyright (C) 1999-2023 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -336,6 +336,7 @@ class CEXEBuild {
     int parseScript();
     int includeScript(const TCHAR *f, NStreamEncoding&enc);
     TCHAR* GetMacro(const TCHAR *macroname, TCHAR**macroend = 0);
+    TCHAR* GetMacro(size_t idx);
     bool MacroExists(const TCHAR *macroname) { return !!GetMacro(macroname); }
     LANGID ParseLangIdParameter(const LineParser&line, int token);
     int LoadLicenseFile(const TCHAR *file, TCHAR** pdata, const TCHAR *cmdname, WORD AnsiCP);
@@ -351,11 +352,11 @@ class CEXEBuild {
     int add_flag_instruction_entry(int which_token, int opcode, LineParser &line, int offset, int data = 0);
 
     int do_add_file(const TCHAR *lgss, int attrib, int recurse, int *total_files, const TCHAR
-      *name_override=0, int generatecode=1, IGrowBuf64::size_type *data_handle=0, crc32_t *pcrc=0,
+      *name_override=0, int generatecode=1, DB_OFFSET *data_handle=0, crc32_t *pcrc=0,
       const std::set<tstring>& excluded=std::set<tstring>(),
       const tstring& basedir=tstring(_T("")), bool dir_created=false);
     int add_file(const tstring& dir, const tstring& file, int attrib, const TCHAR *name_override, int
-      generatecode, IGrowBuf64::size_type *data_handle, crc32_t *pcrc, const TCHAR *which_token_str);
+      generatecode, DB_OFFSET *data_handle, crc32_t *pcrc, const TCHAR *which_token_str);
     int do_add_file_create_dir(const tstring& local_dir, const tstring& dir, int attrib=0);
 
     GrowBuf m_linebuild; // used for concatenating lines
@@ -379,6 +380,8 @@ class CEXEBuild {
     bool inside_comment;
     int multiple_entries_instruction;  // 1 (true) or 0 (false)
 
+    int pp_boolifyexpression(LineParser&line, int &result, bool allow_logicneg = true, int ignore_last_tokens = 0);
+    int pp_assert(LineParser&line);
     int pp_macro(LineParser&line);
     int pp_macroundef(LineParser&line);
     int pp_insertmacro(LineParser&line);
@@ -405,8 +408,8 @@ class CEXEBuild {
     int set_target_architecture_data();
     int change_target_architecture(TARGETTYPE tt);
     void set_code_type_predefines(const TCHAR *value = NULL);
-    IGrowBuf64::size_type getcurdbsize();
-    IGrowBuf64::size_type getcurdblimit();
+    IMMap::maxfilesizetype getcurdbsize();
+    IMMap::maxfilesizetype getcurdblimit();
     int add_section(const TCHAR *secname, const TCHAR *defname, int expand=0);
     int section_end();
     int add_function(const TCHAR *funname);
@@ -419,9 +422,9 @@ class CEXEBuild {
     int add_label(const TCHAR *name);
     int add_entry(const entry *ent);
     int add_entry_direct(int which, int o0=0, int o1=0, int o2=0, int o3=0, int o4=0, int o5=0, int o6=0, int o7=0);
-    IGrowBuf64::size_type add_db_data(IMMap *map, crc32_t *ex_crc); // returns offset
-    IGrowBuf64::size_type add_db_data(const char *data, FIRST_INT_TYPE length, crc32_t *ex_crc); // returns offset
-    //IGrowBuf64::size_type add_db_data(const char *data, size_t length, crc32_t *ex_crc) { assert(length <= 0x7FFFFFFF); return add_db_data(data, (int)length, ex_crc); }
+    DB_OFFSET add_db_data(IMMap *map, crc32_t *ex_crc); // returns offset
+    DB_OFFSET add_db_data(const char *data, FIRST_INT_TYPE length, crc32_t *ex_crc); // returns offset
+    //DB_OFFSET add_db_data(const char *data, size_t length, crc32_t *ex_crc) { assert(length <= 0x7FFFFFFF); return add_db_data(data, (int)length, ex_crc); }
     int add_data(const char *data, int length, IGrowBuf *dblock, crc32_t *ex_crc); // returns offset
     int add_string(const TCHAR *string, int process=1, UINT codepage=-2); // returns offset (in string table)
     int add_asciistring(const TCHAR *string, int process=1); // For hardcoded 7bit/ASCII strings
@@ -441,12 +444,8 @@ class CEXEBuild {
 #endif //NSIS_CONFIG_PLUGIN_SUPPORT
 
     // build.cpp functions used mostly within build.cpp
-    IGrowBuf64::size_type datablock_optimize(IGrowBuf64::size_type start_offset, FIRST_INT_TYPE first_int);
-    bool datablock_finddata(IMMap&mmap, IGrowBuf64::size_type mmstart, FIRST_INT_TYPE size, IGrowBuf64::size_type*ofs);
-#ifdef NSIS_CONFIG_CRC_SUPPORT
-    bool datablock_crcdata(IMMap *in, IGrowBuf64::size_type start, FIRST_INT_TYPE len, crc32_t *ex_crc);
-    bool datablock_crcdata(IGrowBuf *in, IGrowBuf::size_type start, FIRST_INT_TYPE len, crc32_t *ex_crc);
-#endif //NSIS_CONFIG_CRC_SUPPORT
+    IMMap::maxfilesizetype datablock_optimize(IMMap::maxfilesizetype start_offset, FIRST_INT_TYPE first_int);
+    bool datablock_finddata(IMMap&mmap, IMMap::maxfilesizetype mmstart, FIRST_INT_TYPE size, IMMap::maxfilesizetype*ofs);
     void printline(int l);
     int process_jump(LineParser &line, int wt, int *offs);
 
@@ -596,17 +595,8 @@ class CEXEBuild {
     tstring stub_filename;
 
 #ifdef NSIS_CONFIG_COMPRESSION_SUPPORT
-#if 1
     CMTW *compressor;
     CMTW mtw_compressor;
-#else
-    ICompressor *compressor;
-    CZlib zlib_compressor;
-    CBzip2 bzip2_compressor;
-    CLZMA lzma_compressor;
-    CLZ4 lz4_compressor;
-#endif
-
 #endif
     bool build_compressor_set;
     bool build_compressor_final;
@@ -644,7 +634,7 @@ class CEXEBuild {
     int datablock_mode;
 #endif
     int uninstall_mode; // Are we in uninstall mode?  Acts like a bool.
-    INT64 uninstall_size,uninstall_size_full;
+    UINT32 uninstall_size,uninstall_size_full;
     int uninstaller_writes_used;
 
     TCHAR build_output_filename[1024];
@@ -706,16 +696,17 @@ class CEXEBuild {
     // don't forget to update the cache after updating the datablock
     // see datablock_optimize for an example
     MMapBuf build_datablock, ubuild_datablock;
-    TinyGrowBuf64 build_datablock_cache, ubuild_datablock_cache;
+    TinyGrowBuf build_datablock_cache, ubuild_datablock_cache;
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
     MMapBuf build_datablock_stub;
-    TinyGrowBuf64 build_datablock_stub_cache;
+    TinyGrowBuf build_datablock_stub_cache;
 #endif
-    IGrowBuf64 *cur_datablock, *cur_datablock_cache;
+    MMapBuf *cur_datablock;
+    IGrowBuf *cur_datablock_cache;
     struct cached_db_size
     {
       FIRST_INT_TYPE first_int; // size | (compressed ? FIRST_INT_FLAG : 0)
-      IGrowBuf64::size_type start_offset;
+      IMMap::maxfilesizetype start_offset;
     };
 
     int build_filebuflen;

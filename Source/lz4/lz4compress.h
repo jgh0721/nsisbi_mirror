@@ -38,7 +38,7 @@
  * 
  * This file is a part of the LZ4 compression module for NSIS.
  * 
- * Copyright (C) 2016-2017 Jason Ross (JasonFriday13)
+ * Copyright (C) 2016-2017, 2023 Jason Ross (JasonFriday13)
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -209,17 +209,14 @@ typedef struct _LZ4_COMPSTATE {
 #ifdef _LZ4_STREAMDICT
     LZ4_stream_t lz4Stream;
     char pDictSave[65536];
-    char *pInOverflow; /* For overflow input data incase compression is increasing the size */
-    int inOverflow;
 #endif
-    char pInBufBase[LZ4_BLOCK_DATA_SIZE];
-    char *pInBuf;
-    char pEncBuf[LZ4_BLOCK_BUF_SIZE + LZ4_BLOCK_HEADER_SIZE];
+    char out_buf[LZ4_BLOCK_BUF_SIZE + LZ4_BLOCK_HEADER_SIZE];  /* compressed buffer for output */
+    char *out_seeker;                                          /* keeps track of where the start of unflushed data is */
+    char *out_end;                                             /* end pointer of buffer, so we know when we are finished */
     int encCount;
-    int recurse;
     int dictSize;
     int level;
-    int finish;
+    int finish, in_finish, out_finish;
   } LZ4_COMPSTATE;
 
 typedef struct

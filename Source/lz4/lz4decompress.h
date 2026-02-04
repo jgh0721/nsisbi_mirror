@@ -38,7 +38,7 @@
  * 
  * This file is a part of the LZ4 compression module for NSIS.
  * 
- * Copyright (C) 2016-2017 Jason Ross (JasonFriday13)
+ * Copyright (C) 2016-2017, 2023 Jason Ross (JasonFriday13)
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -183,9 +183,8 @@ typedef struct _LZ4_DECSTATE {
     char pDictSave[LZ4_BLOCK_DATA_SIZE];
 #endif
     char pDecBuf[LZ4_BLOCK_DATA_SIZE];
-    int decBytes;
-    unsigned int decCount;
-    unsigned int bufCount;
+    char *pDecSeeker;
+    char *pDecBufEnd;
 
     int stage;
   } LZ4_DECSTATE;

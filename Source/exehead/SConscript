@@ -8,9 +8,9 @@ files = Split("""
 	Ui.c
 	util.c
 	#Source/crc32.c
-    #Source/mtw/linkedlist.c
-    #Source/mtw/mtwdecompress.c
-    #Source/mtw/mtwthreads.c
+	#Source/mtw/mtwjob.c
+	#Source/mtw/mtwdecompress.c
+	#Source/mtw/mtwthreads.c
 """)
 
 resources = Split("""

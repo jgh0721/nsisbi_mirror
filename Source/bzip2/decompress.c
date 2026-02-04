@@ -2,7 +2,7 @@
  * This file is a part of the bzip2 compression module for NSIS.
  * 
  * Copyright and license information can be found below.
- * Modifications Copyright (C) 1999-2021 Nullsoft and Contributors
+ * Modifications Copyright (C) 1999-2023 Nullsoft and Contributors
  * 
  * The original zlib source code is available at
  * http://www.bzip.org/
@@ -82,7 +82,7 @@
    { retVal = rrr; goto save_state_and_return; };
 
 
-int NSISCALL __mygetbits(int *vtmp, int nnn, DState* s)
+static int NSISCALL __mygetbits(int *vtmp, int nnn, DState* s)
 {
    for (;;) {
       if (s->bsLive >= nnn) {
@@ -111,7 +111,7 @@ int NSISCALL __mygetbits(int *vtmp, int nnn, DState* s)
 #define GET_BIT(lll,uuu)                          \
    GET_BITS(lll,uuu,1)
 
-int NSISCALL getmtf1(DState_save *sv,DState* s)
+static int NSISCALL getmtf1(DState_save *sv,DState* s)
 {
    if (sv->groupPos == 0) {
       sv->groupNo++;
@@ -150,7 +150,7 @@ int NSISCALL getmtf1(DState_save *sv,DState* s)
 /*---------------------------------------------------*/
 Int32 NSISCALL BZ2_decompress ( DState* s )
 {
-   Int32      uc;
+   Int32 uc;
    Int32      retVal;
    Int32      minLen, maxLen;
 

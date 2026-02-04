@@ -2,7 +2,7 @@
  * This file is a part of the bzip2 compression module for NSIS.
  * 
  * Copyright and license information can be found below.
- * Modifications Copyright (C) 1999-2021 Nullsoft and Contributors
+ * Modifications Copyright (C) 1999-2023 Nullsoft and Contributors
  * 
  * The original zlib source code is available at
  * http://www.bzip.org/
@@ -128,8 +128,7 @@ void bsFinishWrite ( EState* s )
 
 
 /*---------------------------------------------------*/
-static
-void bsW ( EState* s, Int32 n, UInt32 v )
+static void bsW ( EState* s, Int32 n, UInt32 v )
 {
    bsNEEDW ( n );
    s->bsBuff |= (v << (32 - s->bsLive - n));
@@ -184,11 +183,11 @@ void generateMTFValues ( EState* s )
    Int32   wr;
    Int32   EOB;
 
-   /*
+   /* 
       After sorting (eg, here),
          s->arr1 [ 0 .. s->nblock-1 ] holds sorted order,
          and
-         ((UChar*)s->arr2) [ 0 .. s->nblock-1 ]
+         ((UChar*)s->arr2) [ 0 .. s->nblock-1 ] 
          holds the original block data.
 
       The first thing to do is generate the MTF values,
@@ -203,7 +202,7 @@ void generateMTFValues ( EState* s )
          (UChar*) (&((UChar*)s->arr2)[s->nblock])
 
       These storage aliases are set up in bzCompressInit(),
-      except for the last one, which is arranged in
+      except for the last one, which is arranged in 
       compressBlock().
    */
    UInt32* ptr   = s->ptr;
@@ -226,7 +225,7 @@ void generateMTFValues ( EState* s )
       ll_i = s->unseqToSeq[block[j]];
       AssertD ( ll_i < s->nInUse, _T("generateMTFValues(2a)") );
 
-      if (yy[0] == ll_i) {
+      if (yy[0] == ll_i) { 
          zPend++;
       } else {
 
@@ -234,11 +233,11 @@ void generateMTFValues ( EState* s )
             zPend--;
             while (True) {
                if (zPend & 1) {
-                  mtfv[wr] = BZ_RUNB; wr++;
-                  s->mtfFreq[BZ_RUNB]++;
+                  mtfv[wr] = BZ_RUNB; wr++; 
+                  s->mtfFreq[BZ_RUNB]++; 
                } else {
-                  mtfv[wr] = BZ_RUNA; wr++;
-                  s->mtfFreq[BZ_RUNA]++;
+                  mtfv[wr] = BZ_RUNA; wr++; 
+                  s->mtfFreq[BZ_RUNA]++; 
                }
                if (zPend < 2) break;
                zPend = (zPend - 2) / 2;
@@ -272,11 +271,11 @@ void generateMTFValues ( EState* s )
       zPend--;
       while (True) {
          if (zPend & 1) {
-            mtfv[wr] = BZ_RUNB; wr++;
-            s->mtfFreq[BZ_RUNB]++;
+            mtfv[wr] = BZ_RUNB; wr++; 
+            s->mtfFreq[BZ_RUNB]++; 
          } else {
-            mtfv[wr] = BZ_RUNA; wr++;
-            s->mtfFreq[BZ_RUNA]++;
+            mtfv[wr] = BZ_RUNA; wr++; 
+            s->mtfFreq[BZ_RUNA]++; 
          }
          if (zPend < 2) break;
          zPend = (zPend - 2) / 2;
@@ -332,7 +331,7 @@ void sendMTFValues ( EState* s )
                        nGroups = 6;
 
    /*--- Generate an initial set of coding tables ---*/
-   {
+   { 
       Int32 nPart, remF, tFreq, aFreq;
 
       nPart = nGroups;
@@ -347,25 +346,25 @@ void sendMTFValues ( EState* s )
             aFreq += s->mtfFreq[ge];
          }
 
-         if (ge > gs
-             && nPart != nGroups && nPart != 1
+         if (ge > gs 
+             && nPart != nGroups && nPart != 1 
              && ((nGroups-nPart) % 2 == 1)) {
             aFreq -= s->mtfFreq[ge];
             ge--;
          }
-
+ 
          for (v = 0; v < alphaSize; v++)
-            if (v >= gs && v <= ge)
+            if (v >= gs && v <= ge) 
                s->len[nPart-1][v] = BZ_LESSER_ICOST; else
                s->len[nPart-1][v] = BZ_GREATER_ICOST;
-
+ 
          nPart--;
          gs = ge+1;
          remF -= aFreq;
       }
    }
 
-   /*---
+   /*--- 
       Iterate up to BZ_N_ITERS times to improve the tables.
    ---*/
    for (iter = 0; iter < BZ_N_ITERS; iter++) {
@@ -378,7 +377,7 @@ void sendMTFValues ( EState* s )
 
       /*---
         Set up an auxiliary length table which is used to fast-track
-        the common case (nGroups == 6).
+        the common case (nGroups == 6). 
       ---*/
       if (nGroups == 6) {
          for (v = 0; v < alphaSize; v++) {
@@ -395,10 +394,10 @@ void sendMTFValues ( EState* s )
 
          /*--- Set group start & end marks. --*/
          if (gs >= s->nMTF) break;
-         ge = gs + BZ_G_SIZE - 1;
+         ge = gs + BZ_G_SIZE - 1; 
          if (ge >= s->nMTF) ge = s->nMTF-1;
 
-         /*--
+         /*-- 
             Calculate the cost of this group as coded
             by each of the coding tables.
          --*/
@@ -435,13 +434,13 @@ void sendMTFValues ( EState* s )
 
          } else {
             /*--- slow version which correctly handles all situations ---*/
-            for (i = gs; i <= ge; i++) {
+            for (i = gs; i <= ge; i++) { 
                UInt16 icv = mtfv[i];
                for (t = 0; t < nGroups; t++) cost[t] += s->len[t][icv];
             }
          }
-
-         /*--
+ 
+         /*-- 
             Find the coding table which is best for this group,
             and record its identity in the selector table.
          --*/
@@ -453,7 +452,7 @@ void sendMTFValues ( EState* s )
          s->selector[nSelectors] = bt;
          nSelectors++;
 
-         /*--
+         /*-- 
             Increment the symbol frequencies for the selected table.
           --*/
          if (nGroups == 6 && 50 == ge-gs+1) {
@@ -486,11 +485,9 @@ void sendMTFValues ( EState* s )
       /*--
         Recompute the tables based on the accumulated frequencies.
       --*/
-      /* maxLen was changed from 20 to 17 in bzip2-1.0.3.  See
-         comment in huffman.c for details. */
       for (t = 0; t < nGroups; t++)
-         BZ2_hbMakeCodeLengths ( &(s->len[t][0]), &(s->rfreq[t][0]),
-                                 alphaSize, 17 /*20*/ );
+         BZ2_hbMakeCodeLengths ( &(s->len[t][0]), &(s->rfreq[t][0]), 
+                                 alphaSize, 20 );
    }
 
 
@@ -527,21 +524,21 @@ void sendMTFValues ( EState* s )
          if (s->len[t][i] > maxLen) maxLen = s->len[t][i];
          if (s->len[t][i] < minLen) minLen = s->len[t][i];
       }
-      AssertH ( !(maxLen > 17 /*20*/ ), 3004 );
+      AssertH ( !(maxLen > 20), 3004 );
       AssertH ( !(minLen < 1),  3005 );
-      BZ2_hbAssignCodes ( &(s->code[t][0]), &(s->len[t][0]),
+      BZ2_hbAssignCodes ( &(s->code[t][0]), &(s->len[t][0]), 
                           minLen, maxLen, alphaSize );
    }
 
    /*--- Transmit the mapping table. ---*/
-   {
+   { 
       Bool inUse16[16];
       for (i = 0; i < 16; i++) {
           inUse16[i] = False;
           for (j = 0; j < 16; j++)
              if (s->inUse[i * 16 + j]) inUse16[i] = True;
       }
-
+     
       for (i = 0; i < 16; i++)
          if (inUse16[i]) bsW(s,1,1); else bsW(s,1,0);
 
@@ -556,7 +553,7 @@ void sendMTFValues ( EState* s )
    /*--- Now the selectors. ---*/
    bsW ( s, 3, nGroups );
    bsW ( s, 15, nSelectors );
-   for (i = 0; i < nSelectors; i++) {
+   for (i = 0; i < nSelectors; i++) { 
       for (j = 0; j < s->selectorMtf[i]; j++) bsW(s,1,1);
       bsW(s,1,0);
    }
@@ -578,14 +575,14 @@ void sendMTFValues ( EState* s )
    gs = 0;
    while (True) {
       if (gs >= s->nMTF) break;
-      ge = gs + BZ_G_SIZE - 1;
+      ge = gs + BZ_G_SIZE - 1; 
       if (ge >= s->nMTF) ge = s->nMTF-1;
       AssertH ( s->selector[selCtr] < nGroups, 3006 );
 
       if (nGroups == 6 && 50 == ge-gs+1) {
             /*--- fast track the common case ---*/
             UInt16 mtfv_i;
-            UChar* s_len_sel_selCtr
+            UChar* s_len_sel_selCtr 
                = &(s->len[s->selector[selCtr]][0]);
             Int32* s_code_sel_selCtr
                = &(s->code[s->selector[selCtr]][0]);
@@ -612,11 +609,12 @@ void sendMTFValues ( EState* s )
       } else {
          /*--- slow version which correctly handles all situations ---*/
          for (i = gs; i <= ge; i++) {
-            bsW ( s,
+            bsW ( s, 
                   s->len  [s->selector[selCtr]] [mtfv[i]],
                   s->code [s->selector[selCtr]] [mtfv[i]] );
          }
       }
+
 
       gs = ge+1;
       selCtr++;
@@ -646,7 +644,7 @@ void BZ2_compressBlock ( EState* s, Bool is_last_block )
 
    if (s->nblock > 0) {
 
-      bsPutUChar ( s, 0x31 );
+      bsPutUChar ( s, 0x31 ); 
 
       bsW ( s, 24, s->origPtr );
       generateMTFValues ( s );
@@ -657,7 +655,7 @@ void BZ2_compressBlock ( EState* s, Bool is_last_block )
    /*-- If this is the last block, add the stream trailer. --*/
    if (is_last_block) {
 
-      bsPutUChar ( s, 0x17 );
+      bsPutUChar ( s, 0x17 ); 
       bsFinishWrite ( s );
    }
 }
