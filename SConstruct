@@ -1,3 +1,4 @@
+import platform; print("Using Python " + platform.python_version())
 EnsureSConsVersion(1,2)
 EnsurePythonVersion(2,7)
 
@@ -58,7 +59,8 @@ doc = [
 doctypes = [
 	'chm',
 	'html',
-	'htmlsingle'
+	'htmlsingle',
+	'web',
 ]
 
 ######################################################################
@@ -96,8 +98,8 @@ default_doctype = 'html'
 if defenv.WhereIs('hhc', os.environ['PATH']):
 	default_doctype = 'chm'
 
-from time import strftime, gmtime
-cvs_version = strftime('%d-%b-%Y.cvs', gmtime())
+import time
+cvs_version = time.strftime('%d-%b-%Y.cvs', time.gmtime(int(os.environ.get('SOURCE_DATE_EPOCH', time.time()))))
 
 opts = Variables()
 
@@ -926,6 +928,7 @@ def test_scripts(target, source, env):
 	tdlen = len(env.subst('$TESTDISTDIR'))
 	skipped_tests = env['SKIPTESTS'].split(',')
 	ignored_tests = env['IGNORETESTS'].split(',')
+	skipped_tests += ['Examples' + sep + 'AppGen.nsi'] # Never test this, not a real installer
 
 	compiler = FindMakeNSIS(env, env.subst('$TESTDISTDIR'))
 

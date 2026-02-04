@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2020 Nullsoft and Contributors
+ * Copyright (C) 1999-2021 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -45,8 +45,9 @@ typedef struct _stack_t {
 static stack_t *g_st;
 #endif
 
-exec_flags_t g_exec_flags;
+
 exec_flags_t g_exec_flags_last_used;
+execflags_and_osinfo g_execflags_and_osinfo;
 
 extra_parameters plugin_extra_parameters = {
   &g_exec_flags,
@@ -317,9 +318,10 @@ static int NSISCALL ExecuteEntry(entry *entry_)
     break;
 #endif//NSIS_CONFIG_VISIBLE_SUPPORT
     case EW_SETFLAG:
-      if (!parm2)
+      if (parm2 <= 0)
       {
-        FIELDN(g_exec_flags_last_used,parm0)=FIELDN(g_exec_flags,parm0);
+        if (parm2 == 0)
+          FIELDN(g_exec_flags_last_used,parm0)=FIELDN(g_exec_flags,parm0);
         FIELDN(g_exec_flags,parm0)=GetIntFromParm(1);
         log_printf3(_T("SetFlag: %d=%d"),parm0,FIELDN(g_exec_flags,parm0));
       }
@@ -1029,8 +1031,8 @@ static int NSISCALL ExecuteEntry(entry *entry_)
             if ( ((BOOL(WINAPI*)(LPCTSTR,DWORD,DWORD,LPVOID))gfvi)(buf1,0,s1,b1)
               && ((BOOL(WINAPI*)(LPCVOID,LPCTSTR,LPVOID*,UINT*))vqv)(b1,_T("\\"),(void*)&pvsf1,&uLen) )
             {
-              myitoa(highout,pvsf1->dwFileVersionMS);
-              myitoa(lowout,pvsf1->dwFileVersionLS);
+              myitoa(highout,(&pvsf1->dwFileVersionMS)[parm3]);
+              myitoa(lowout,(&pvsf1->dwFileVersionLS)[parm3]);
 
               exec_error--;
             }
@@ -1616,72 +1618,63 @@ static int NSISCALL ExecuteEntry(entry *entry_)
         hFile=myOpenFile(buf1,GENERIC_WRITE,CREATE_ALWAYS);
         if (hFile != INVALID_HANDLE_VALUE)
         {
-          unsigned char *filebuf;
-          int filehdrsize = g_filehdrsize;
-          filebuf=(unsigned char *)GlobalAlloc(GPTR,filehdrsize);
-          if (filebuf)
+          LARGE_INTEGER dboffset;
+          dboffset.LowPart = parm1;
+          dboffset.HighPart = parm2;
+          if (parm3)
           {
-            SetSelfFilePointer(0);
-            ReadSelfFile((char*)filebuf,filehdrsize);
+            unsigned char *filebuf;
+            int filehdrsize = g_filehdrsize;
+            filebuf=(unsigned char *)GlobalAlloc(GPTR,filehdrsize);
+            if (filebuf)
             {
-              // parm1 = low_uninstdata_offset
-              // parm2 = high_uninstdata_offset
-              // parm3 = m_unicon_size
-              // parm5 = icon crc
-              // parm6 = data crc
-              unsigned char* seeker;
-              unsigned char* unicon_data = seeker = (unsigned char*)GlobalAlloc(GPTR,parm3);
-              if (unicon_data) {
-                LARGE_INTEGER offset;
-                offset.LowPart = parm1;
-                offset.HighPart = parm2;
-#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-                if (g_is_stub_installer)
-                  GetCompressedDataFromExeHeadToMemory(offset.QuadPart,unicon_data,parm3,parm5);
-                else
-#endif
-                {
-                  GetCompressedDataFromDataBlockToMemory(offset.QuadPart,unicon_data,parm3,parm5);
-                }
-                while (*seeker) {
-                  struct icondata {
-                    DWORD dwSize;
-                    DWORD dwOffset;
-                  } id = *(struct icondata *) seeker;
-                  seeker += sizeof(struct icondata);
-                  mini_memcpy(filebuf+id.dwOffset, seeker, id.dwSize);
-                  seeker += id.dwSize;
-                }
-                GlobalFree(unicon_data);
-              }
-            }
-            myWriteFile(hFile,(char*)filebuf,filehdrsize);
-            GlobalFree(filebuf);
-            {
-#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-              if (g_is_stub_installer)
-                ret=GetCompressedDataFromExeHead(-1,hFile,parm6);
-              else
-#endif
+              SetSelfFilePointer(0);
+              ReadSelfFile((char*)filebuf,filehdrsize);
               {
-                ret=GetCompressedDataFromDataBlock(-1,hFile,parm6);
+                // parm1 = low_uninstdata_offset
+                // parm2 = high_uninstdata_offset
+                // parm3 = m_unicon_size
+                // parm5 = icon crc
+                // parm6 = data crc
+                unsigned char* seeker;
+                unsigned char* unicon_data = seeker = (unsigned char*)GlobalAlloc(GPTR,parm3);
+                if (unicon_data) {
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+                  if (g_is_stub_installer)
+                    GetCompressedDataFromExeHeadToMemory(dboffset.QuadPart,unicon_data,parm3,parm5);
+                  else
+#endif
+                  {
+                    GetCompressedDataFromDataBlockToMemory(dboffset.QuadPart,unicon_data,parm3,parm5);
+                  }
+                  while (*seeker) {
+                    struct icondata {
+                      DWORD dwSize;
+                      DWORD dwOffset;
+                    } id = *(struct icondata *) seeker;
+                    seeker += sizeof(struct icondata);
+                    mini_memcpy(filebuf+id.dwOffset, seeker, id.dwSize);
+                    seeker += id.dwSize;
+                  }
+                  GlobalFree(unicon_data);
+                }
               }
+              myWriteFile(hFile,(char*)filebuf,filehdrsize);
+              GlobalFree(filebuf);
+              dboffset.QuadPart = -1;
             }
+          }
+#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+          if (g_is_stub_installer)
+            ret=GetCompressedDataFromExeHead(dboffset.QuadPart,hFile,parm6);
+          else
+#endif
+          {
+            ret=GetCompressedDataFromDataBlock(dboffset.QuadPart,hFile,parm6);
           }
           CloseHandle(hFile);
         }
-        {
-          LARGE_INTEGER ret_value;
-          ret_value.QuadPart = ret;
-          if (ret_value.QuadPart < 0)
-          {
-            log_printf3(_T("created uninstaller: %d, \"%s\""),ret_value.LowPart,buf1);
-          }
-          else
-          {
-            log_printf3(_T("created uninstaller: %u, \"%s\""),ret_value.LowPart,buf1);
-          }
-        }
+        log_printf3(_T("created uninstaller: %d, \"%s\""),ret,buf1);
         {
           int str = LANG_CREATEDUNINST;
           if (ret < 0)
@@ -1802,10 +1795,10 @@ static int NSISCALL ExecuteEntry(entry *entry_)
 
     case EW_GETOSINFO:
     {
-      //switch(parm0)
+      switch(parm3)
       {
 #ifdef NSIS_SUPPORT_FNUTIL
-      //case 0:
+        case GETOSINFO_KNOWNFOLDER:
         {
           TCHAR *outstr = var1;
           IID kfid;
@@ -1821,8 +1814,18 @@ static int NSISCALL ExecuteEntry(entry *entry_)
           if (!succ)
             exec_error++, *outstr = _T('\0');
         }
-        //break;
+        break;
 #endif
+        case GETOSINFO_READMEMORY:
+        {
+          TCHAR *outstr = var1;
+          SIZE_T addr = GetIntPtrFromParm(2), spec = GetIntPtrFromParm(4), value = 0;
+          UINT cb = LOBYTE(spec), offset = (UINT)(spec) >> 24;
+          if (addr == ABI_OSINFOADDRESS) addr = (SIZE_T) (&g_execflags_and_osinfo);
+          mini_memcpy(&value, ((char*) addr) + offset, cb);
+          iptrtostr(outstr, value);
+        }
+        break;
       }
     }
     break;

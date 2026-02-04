@@ -227,7 +227,7 @@ static const int LZ4_minLength = (MFLIMIT+1);
 /**************************************
 *  Common functions
 **************************************/
-unsigned LZ4_NbCommonBytes (register size_t val);
+unsigned LZ4_NbCommonBytes (size_t val);
 
 unsigned LZ4_count(const BYTE* pIn, const BYTE* pMatch, const BYTE* pInLimit);
 

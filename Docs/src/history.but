@@ -1,5 +1,93 @@
 \A{history} Changelog and Release Notes
 
+\H{v3.09} 3.09
+
+Released on ????, 20??
+
+\S1{v3.09-rl} Release Notes
+
+????
+
+\S1{v3.09-cl} Changelog
+
+\S2{} Minor Changes
+
+\b Fixed plug-in call overwriting SetDetailsPrint lastused (\W{http://sf.net/p/nsis/bugs/1271}{bug #1271})
+
+\S2{} Translations
+
+\b Updated Brazilian Portuguese (\W{http://sf.net/p/nsis/bugs/1269}{bug #1269})
+
+\S2{} Build System
+
+\b Fixed halibut \#{fprintf format security}compiler warnings (\W{http://sf.net/p/nsis/patches/304}{patch #304})
+
+\b Fixed issues with very old GCC versions (\W{http://sf.net/p/nsis/bugs/1275}{bug #1275})
+
+\H{v3.08} 3.08
+
+Released on September 25th, 2021
+
+\S1{v3.08-rl} Release Notes
+
+This release is filled with features that a lot of people have been requesting for a while. Enjoy!
+
+\S1{v3.08-cl} Changelog
+
+\S2{} Major Changes
+
+\b Added \R{uninstfinalize}{!uninstfinalize} (\W{http://sf.net/p/nsis/patches/280}{patch #280}, \W{http://sf.net/p/nsis/bugs/1241}{bug #1241})
+
+\S2{} Minor Changes
+
+\b Added \cw{$USER..} and \cw{$COMMON..} alias constants
+
+\b Added \R{getdllversion}{GetDLLVersion} /ProductVersion switch
+
+\b Added \R{getwinver}{GetWinVer} instruction
+
+\b Disallow start maximized mode
+
+\b Added /LAUNCH compiler switch
+
+\b PEAddResource now supports the res:// protocol
+
+\b System::Store can push/pop the flags state
+
+\H{v3.07} 3.07
+
+Released on July 24th, 2021
+
+\S1{v3.07-rl} Release Notes
+
+Unicode is now the default.
+
+\S1{v3.07-cl} Changelog
+
+\S2{} Major Changes
+
+\b \R{aunicodetarget}{Unicode} now defaults to \cw{true}
+
+\S2{} Minor Changes
+
+\b Added nsExec /MBCS switch
+
+\b Memento now supports overridable storage macros
+
+\b Fixed Unicode compiler crash (\W{http://sf.net/p/nsis/bugs/1254}{bug #1254}, \W{http://sf.net/p/nsis/patches/300}{patch #300})
+
+\b Fixed !addplugindir relative path bug (\W{http://sf.net/p/nsis/bugs/1264}{bug #1264})
+
+\b Fixed StrClb Unicode bug (\W{http://sf.net/p/nsis/patches/302}{patch #302})
+
+\b Fixed $\{GetTime\} hour padding (\W{http://sf.net/p/nsis/bugs/980}{bug #980})
+
+\S2{} Translations
+
+\b Updated Albanian (\W{http://sf.net/p/nsis/patches/303}{patch #303}), Corsican\#{(forum)} and Japanese (maboroshin PR\#{github.com/maboroshin})
+
+\b Fixed clipped Chinese text (\W{http://sf.net/p/nsis/bugs/1261}{bug #1261})
+
 \H{v3.06.1} 3.06.1
 
 Released on July 31st, 2020

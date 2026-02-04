@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2020 Nullsoft and Contributors
+ * Copyright (C) 1999-2021 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -120,6 +120,7 @@ enum
   TOK_P_UNDEF,
   TOK_P_PACKEXEHEADER,
   TOK_P_FINALIZE,
+  TOK_P_UNINSTFINALIZE,
   TOK_P_SYSTEMEXEC,
   TOK_P_EXECUTE,
   TOK_P_MAKENSIS,
@@ -287,6 +288,8 @@ enum
   TOK_FILESEEK,
   TOK_GETFULLPATHNAME,
   TOK_GETKNOWNFOLDERPATH,
+  TOK_GETWINVER,
+  TOK_READMEMORY,
   TOK_REBOOT,
   TOK_IFREBOOTFLAG,
   TOK_SETREBOOTFLAG,

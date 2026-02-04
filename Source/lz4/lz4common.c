@@ -224,7 +224,7 @@ void LZ4_wildCopy(void* dstPtr, const void* srcPtr, void* dstEnd)
 /**************************************
 *  Common functions
 **************************************/
-unsigned LZ4_NbCommonBytes (register size_t val)
+unsigned LZ4_NbCommonBytes (size_t val)
 {
     if (LZ4_isLittleEndian())
     {

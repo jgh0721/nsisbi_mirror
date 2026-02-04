@@ -22,7 +22,8 @@ void initversionstring(void)
 {
   char scmverbuf[VERSTRSCMREVMAX+1];
   int cchsvnrev = 0;
-  const char*svnproprev = "$Revision: 6192 $";
+  /* SCM trigger 20210912 */
+  const char*svnproprev = "$Revision: 7318 $";
   if ('$' == *svnproprev++)
   {
     const char*p;

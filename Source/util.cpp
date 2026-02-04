@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2020 Nullsoft and Contributors
+ * Copyright (C) 1999-2021 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -70,12 +70,16 @@ extern FILE *g_output, *g_errout;
 
 
 #ifdef _WIN32
-static char* CreateMappedFileView(LPCTSTR Path, DWORD FAccess, DWORD FShare, DWORD FMode, DWORD PProtect, DWORD MAccess)
+bool GetFileSize64(HANDLE hFile, ULARGE_INTEGER &uli);
+static char* CreateMappedFileView(LPCTSTR Path, DWORD FAccess, DWORD FShare, DWORD FMode, DWORD PProtect, DWORD MAccess, size_t &FSize)
 {
-  char *pView = NULL, restoreGLE = false;
+  char *pView = NULL, restoreGLE = false, validSize;
   HANDLE hFile = CreateFile(Path, FAccess, FShare, NULL, FMode, 0, NULL);
   if (hFile == INVALID_HANDLE_VALUE) return pView;
-  HANDLE hMap = CreateFileMapping(hFile, NULL, PProtect, 0, 0, NULL);
+  ULARGE_INTEGER fs;
+  validSize = GetFileSize64(hFile, fs) && (sizeof(size_t) >= 8 || !fs.HighPart);
+  FSize = sizeof(size_t) >= 8 ? (size_t) fs.QuadPart : fs.LowPart;
+  HANDLE hMap = validSize ? CreateFileMapping(hFile, NULL, PProtect, 0, 0, NULL) : INVALID_HANDLE_VALUE;
   if (hMap != INVALID_HANDLE_VALUE)
   {
     CloseHandle(hFile);
@@ -155,7 +159,7 @@ int update_bitmap(CResourceEditor* re, WORD id, const TCHAR* filename, int width
   signed char hdr[14+124], retval = -2;
   size_t size = fread(hdr, 1, sizeof(hdr), f);
   GENERICIMAGEINFO info;
-  if (IsBMPFile(hdr, size, &info) && 0 == fseek(f, 0, SEEK_SET) && !info.IsTopDownBitmap())
+  if (IsBMPFile(hdr, size, &info) && 0 == fseek(f, 0, SEEK_SET) && LoadImageCanLoadFileFromResource(hdr, size))
   {
     if ((width && width != (int) info.Width) || (height && height != (int) info.Height))
       retval = -3;
@@ -205,9 +209,9 @@ TCHAR *CharPrev(const TCHAR *s, const TCHAR *p) {
 }
 
 char *CharNextA(const char *s) {
-  int l = 0;
+  int l = 0, mbl;
   if (s && *s)
-    l = max(1, mblen(s, MB_CUR_MAX));
+    mbl = mblen(s, MB_CUR_MAX), l = max(1, mbl);
   return const_cast<char*>(s + l);
 }
 
@@ -776,16 +780,25 @@ void close_file_view(FILEVIEW&mmfv)
 #ifdef _WIN32
   if (mmfv.base) UnmapViewOfFile(mmfv.base);
 #else
-  if (mmfv.base) munmap(mmfv.base, mmfv.internal);
+  if (mmfv.base) munmap(mmfv.base, mmfv.size);
 #endif
 }
 char* create_file_view_readonly(const TCHAR *filepath, FILEVIEW&mmfv)
 {
 #ifdef _WIN32
-  return mmfv.base = CreateMappedFileView(filepath, GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING, PAGE_READONLY, FILE_MAP_READ);
+  return mmfv.base = CreateMappedFileView(filepath, GENERIC_READ, FILE_SHARE_READ, OPEN_EXISTING, PAGE_READONLY, FILE_MAP_READ, mmfv.size);
 #else
-  return mmfv.base = CreateMappedFileView(filepath, "rb", PROT_READ, MAP_SHARED, mmfv.internal);
+  return mmfv.base = CreateMappedFileView(filepath, "rb", PROT_READ, MAP_SHARED, mmfv.size);
 #endif
+}
+
+size_t write_octets_to_file(const TCHAR *filename, const void *data, size_t cb)
+{
+  FILE *hfile = FOPEN(filename, ("wb"));
+  if (!hfile) return 0;
+  size_t ret = fwrite(data, 1, cb, hfile);
+  fclose(hfile);
+  return ret;
 }
 
 TCHAR* create_tempfile_path()
