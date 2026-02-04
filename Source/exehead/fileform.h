@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2015 Nullsoft and Contributors
+ * Copyright (C) 1999-2016 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -32,7 +32,7 @@
 //     pages (struct page)
 //     section headers (struct section)
 //     entries/instructions (struct entry)
-//     strings (null seperated)
+//     strings (null separated)
 //     language tables (language id, dialog offset, language strings)
 //     colors (struct color)
 // data block (compressed files and uninstaller data)
@@ -156,7 +156,7 @@ enum
 
 #ifdef NSIS_SUPPORT_REGISTRYFUNCTIONS
   EW_DELREG,            // DeleteRegValue/DeleteRegKey: 4, [root key(int), KeyName, ValueName, delkeyonlyifempty]. ValueName is -1 if delete key
-  EW_WRITEREG,          // Write Registry value: 5, [RootKey(int),KeyName,ItemName,ItemData,typelen]
+  EW_WRITEREG,          // Write Registry value: 7, [RootKey(int),KeyName,ItemName,ItemDataLow,ItemDataHigh,typelen]
                         //  typelen=1 for str, 2 for dword, 3 for binary, 0 for expanded str
   EW_READREGSTR,        // ReadRegStr: 5 [output, rootkey(int), keyname, itemname, ==1?int::str]
   EW_REGENUM,           // RegEnum: 5 [output, rootkey, keyname, index, ?key:value]
@@ -177,7 +177,7 @@ enum
 #endif
 
 #ifdef NSIS_CONFIG_UNINSTALL_SUPPORT
-  EW_WRITEUNINSTALLER,  // WriteUninstaller: 3 [name, offset, icon_size]
+  EW_WRITEUNINSTALLER,  // WriteUninstaller: 3 [name, offsetlow, offsethigh, icon_size]
 #endif
 
 #ifdef NSIS_CONFIG_LOG
@@ -240,7 +240,7 @@ typedef struct
 
   // this specifies the length of all the data (including the firstheader and CRC)
   int length_of_all_following_data;
-  
+
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   // this specifies the length of the datablock
   // the top bit of the high part also stores the external flag

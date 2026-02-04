@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2015 Nullsoft and Contributors
+ * Copyright (C) 1999-2016 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -32,7 +32,7 @@
 #include "winchar.h" // assert(sizeof(WINWCHAR)...)
 
 #include <nsis-version.h>
-#define NSIS_COPYYEARS _T("1999-2015")
+#define NSIS_COPYYEARS _T("1999-2016")
 
 using namespace std;
 
@@ -561,7 +561,7 @@ static inline int makensismain(int argc, TCHAR **argv)
 #ifndef NSIS_CONFIG_CONST_DATA_PATH
           main_conf = get_dir_name(get_executable_dir(argv[0]));
 #else
-          main_conf = PosixBug_CtoTString(PREFIX_CONF);
+          main_conf = _T(PREFIX_CONF);
 #endif
         else
           main_conf = env_var;

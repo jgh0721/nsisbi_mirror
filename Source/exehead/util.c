@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2015 Nullsoft and Contributors
+ * Copyright (C) 1999-2016 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -52,7 +52,7 @@ NSIS_STRING g_usrvarssection[1];
 TCHAR g_usrvarssection[1] __attribute__((section (NSIS_VARS_SECTION)));
 const NSIS_STRING*const g_usrvarsstart = (const NSIS_STRING*const) g_usrvarssection;
 #  else
-#    error Unknown compiler. You must implement the seperate PE section yourself.
+#    error Unknown compiler. You must implement the separate PE section yourself.
 #  endif
 #endif
 
@@ -343,13 +343,18 @@ TCHAR * NSISCALL trimslashtoend(TCHAR *buf)
 // Removes the extension off a filename.
 TCHAR * NSISCALL trimextension(TCHAR *buf)
 {
-  TCHAR *p = buf;
+  TCHAR *p = buf + mystrlen(buf);
   
   do
   {
     if (*p == _T('.'))
       break;
-    p = CharNext(p);
+    if (*p == _T('\\') || *p == _T('/'))
+    {
+      p = CharNext(p); // security measure, stays in the current directory
+      break;
+    }
+    p = CharPrev(buf, p);
   } while (p > buf);
 
   *p = 0;
@@ -1156,7 +1161,7 @@ HMODULE NSISCALL LoadSystemLibrary(LPCSTR name)
     cch = 0;          // \\?\ paths so we have to settle for just the name.
   wsprintf(path + cch, fmt, TEXT("\\") + (!cch || path[cch-1] == '\\'), name);
 
-  return LoadLibrary(path);
+  return LoadLibraryEx(path, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
 }
 
 /**

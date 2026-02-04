@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 2011-2015 Anders Kjersem
+ * Copyright (C) 2011-2016 Anders Kjersem
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -130,9 +130,9 @@ size_t CharEncConv::GuessOutputSize(size_t cbConverted)
   if (!cch) return 0;
   switch(cus)
   {
-  case 1: zt = !!((char*)m_Result)[--cch]; break;
-  case 2: zt = !!((WORD*)m_Result)[--cch]; break;
-  case 4: zt = !!((UINT32*)m_Result)[--cch]; break;
+  case 1: zt = !((char*)m_Result)[--cch]; break;
+  case 2: zt = !((WORD*)m_Result)[--cch]; break;
+  case 4: zt = !((UINT32*)m_Result)[--cch]; break;
   }
   return (cch + (zt ? 0 : 1)) * cus;
 }

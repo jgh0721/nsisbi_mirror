@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2015 Nullsoft and Contributors
+ * Copyright (C) 1999-2016 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -207,6 +207,7 @@ class CEXEBuild {
     int includeScript(const TCHAR *f, NStreamEncoding&enc);
     TCHAR* GetMacro(const TCHAR *macroname, TCHAR**macroend = 0);
     bool MacroExists(const TCHAR *macroname) { return !!GetMacro(macroname); }
+    LANGID ParseLangIdParameter(const LineParser&line, int token);
     int LoadLicenseFile(const TCHAR *file, TCHAR** pdata, const TCHAR *cmdname, WORD AnsiCP);
 #ifdef NSIS_FIX_DEFINES_IN_STRINGS
     void ps_addtoline(const TCHAR *str, GrowBuf &linedata, StringList &hist, bool bIgnoreDefines = false);
@@ -264,11 +265,11 @@ class CEXEBuild {
     int page_end();
     int add_label(const TCHAR *name);
     int add_entry(const entry *ent);
-    int add_entry_direct(int which, int o0=0, int o1=0, int o2=0, int o3=0, int o4=0, int o5=0);
+    int add_entry_direct(int which, int o0=0, int o1=0, int o2=0, int o3=0, int o4=0, int o5=0, int o6=0);
     IGrowBufPtr::size_type add_db_data(IMMap *map); // returns offset
     IGrowBufPtr::size_type add_db_data(const char *data, int length); // returns offset
     IGrowBufPtr::size_type add_db_data(const char *data, size_t length) { assert(length <= 0x7FFFFFFF); return add_db_data(data, (int)length); }
-    IGrowBufPtr::size_type add_data(const char *data, int length, GrowBuf *dblock); // returns offset
+    IGrowBufPtr::size_type add_data(const char *data, int length, IGrowBuf *dblock); // returns offset
     int add_string(const TCHAR *string, int process=1, UINT codepage=-2); // returns offset (in string table)
     int add_asciistring(const TCHAR *string, int process=1); // For hardcoded 7bit/ASCII strings
     int add_intstring(const int i); // returns offset in stringblock
@@ -306,6 +307,7 @@ class CEXEBuild {
 
     int resolve_coderefs(const TCHAR *str);
     void print_warnings();
+    void warninghelper(const TCHAR *msg);
     int uninstall_generate();
 
     /** Are we defining an uninstall version of the code?
@@ -463,7 +465,7 @@ class CEXEBuild {
 
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
     int build_external_file;
-    TCHAR build_output_external_filename[1024];
+    TCHAR build_output_external_filename[260];
 #endif
 
     int build_include_depth;

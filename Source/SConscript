@@ -10,7 +10,7 @@ makensis_files = Split("""
 	dirreader.cpp
 	fileform.cpp
 	growbuf.cpp
-  growbufptr.cpp
+	growbufptr.cpp
 	icon.cpp
 	lang.cpp
 	lineparse.cpp

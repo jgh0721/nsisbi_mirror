@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2015 Nullsoft and Contributors
+ * Copyright (C) 1999-2016 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -494,7 +494,7 @@ static int NSISCALL ExecuteEntry(entry *entry_)
           {
             cmp=CompareFileTime(&ffd->ftLastWriteTime, (FILETIME*)(lent.offsets + 4));
           }
-          overwriteflag=!(cmp & (0x80000000 | (overwriteflag - 3)));
+          overwriteflag=!(cmp & (0x80000000 | (overwriteflag - 4)));
         }
         // remove read only flag if overwrite mode is on
         if (!overwriteflag)
@@ -549,7 +549,7 @@ static int NSISCALL ExecuteEntry(entry *entry_)
         log_printf3(_T("File: wrote %d to \"%s\""),ret,buf0);
 
         if (parm4 != 0xffffffff || parm5 != 0xffffffff)
-          SetFileTime(hOut,(FILETIME*)(lent.offsets+3),NULL,(FILETIME*)(lent.offsets+4));
+          SetFileTime(hOut,(FILETIME*)(lent.offsets+4),NULL,(FILETIME*)(lent.offsets+5));
 
         CloseHandle(hOut);
 
@@ -1187,7 +1187,7 @@ static int NSISCALL ExecuteEntry(entry *entry_)
     case EW_READINISTR:
       {
         // GetPrivateProfileString can't read CR & LF characters inside values from INI files
-        // so we use "\n" as a detection system to see if we did succesfully read a value
+        // so we use "\n" as a detection system to see if we did successfully read a value
         const TCHAR errstr[] = _T("\n");
         TCHAR *p=var0;
         TCHAR *buf0=GetStringFromParm(0x01);
@@ -1232,8 +1232,8 @@ static int NSISCALL ExecuteEntry(entry *entry_)
       {
         HKEY hKey;
         HKEY rootkey=GetRegRootKey(parm0);
-        int type=parm4;
-        int rtype=parm5;
+        int type=parm5;
+        int rtype=parm6;
         TCHAR *buf0=GetStringFromParm(0x02);
         TCHAR *buf1=GetStringFromParm(0x11);
         const TCHAR *rkn UNUSED=RegKeyHandleToName(rootkey);
@@ -1550,7 +1550,7 @@ static int NSISCALL ExecuteEntry(entry *entry_)
         TCHAR *buf1=GetStringFromParm(-0x10);
 
         if (!validpathspec(buf1))
-          GetStringFromParm(-0x13);
+          GetStringFromParm(-0x14);
 
         remove_ro_attr(buf1);
         hFile=myOpenFile(buf1,GENERIC_WRITE,CREATE_ALWAYS);

@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2015 Nullsoft and Contributors
+ * Copyright (C) 1999-2016 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -197,9 +197,6 @@ CEXEBuild::CEXEBuild(signed char pponly) :
 #endif
 
   m_target_type=TARGET_X86ANSI;
-#ifdef _WIN32
-  if (sizeof(void*) > 4) m_target_type = TARGET_AMD64; // BUGBUG: There is no instruction to select it so we force
-#endif
   build_unicode=TARGET_X86ANSI != m_target_type;
   build_lockedunicodetarget=false;
 
@@ -317,8 +314,8 @@ CEXEBuild::CEXEBuild(signed char pponly) :
   uninstaller_writes_used=0;
 
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-  build_external_file = false;
-#endif
+  build_external_file = 0; // 0 = auto, 1 = off, 2 = on
+#endif//NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 
   build_strlist.addemptystring();
   ubuild_strlist.addemptystring();
@@ -465,7 +462,7 @@ void CEXEBuild::initialize(const TCHAR *makensis_path)
 #ifndef NSIS_CONFIG_CONST_DATA_PATH
     nsis_dir = get_dir_name(get_executable_dir(makensis_path));
 #else
-    nsis_dir = PosixBug_CtoTString(PREFIX_DATA);
+    nsis_dir = _T(PREFIX_DATA);
 #endif
   }
   definedlist.add(_T("NSISDIR"), nsis_dir.c_str());
@@ -904,7 +901,7 @@ IGrowBufPtr::size_type CEXEBuild::add_db_data(IMMap *mmap) // returns offset
     return -1;
   }
 
-  int length = (int)mmap->getsize();
+  int length = mmap->getsize() > 0x7fffffff ? -1 :(int)mmap->getsize();
 
   if (length < 0)
   {
@@ -1053,7 +1050,7 @@ IGrowBufPtr::size_type CEXEBuild::add_db_data(const char *data, int length) // r
   return add_db_data(&fakemap);
 }
 
-IGrowBufPtr::size_type CEXEBuild::add_data(const char *data, int length, GrowBuf *dblock) // returns offset
+IGrowBufPtr::size_type CEXEBuild::add_data(const char *data, int length, IGrowBuf *dblock) // returns offset
 {
   build_compressor_set=true;
 
@@ -1441,7 +1438,7 @@ int CEXEBuild::add_entry(const entry *ent)
   return PS_OK;
 }
 
-int CEXEBuild::add_entry_direct(int which, int o0, int o1, int o2, int o3, int o4, int o5 /*o#=0*/)
+int CEXEBuild::add_entry_direct(int which, int o0, int o1, int o2, int o3, int o4, int o5, int o6 /*o#=0*/)
 {
   entry ent;
   ent.which = which;
@@ -1451,6 +1448,7 @@ int CEXEBuild::add_entry_direct(int which, int o0, int o1, int o2, int o3, int o
   ent.offsets[3] = o3;
   ent.offsets[4] = o4;
   ent.offsets[5] = o5;
+  ent.offsets[6] = o6;
   return add_entry(&ent);
 }
 
@@ -2371,8 +2369,8 @@ void CEXEBuild::AddStandardStrings()
 #ifdef NSIS_CONFIG_UNINSTALL_SUPPORT
   if (uninstall_mode)
   {
-    cur_header->str_uninstchild = add_asciistring(_T("$TEMP\\$1u_.exe"));
-    cur_header->str_uninstcmd = add_asciistring(_T("\"$TEMP\\$1u_.exe\" $0 _?=$INSTDIR\\"));
+    cur_header->str_uninstchild = add_asciistring(_T("$TEMP\\Un_$1.exe"));
+    cur_header->str_uninstcmd = add_asciistring(_T("\"$TEMP\\Un_$1.exe\" $0 _?=$INSTDIR\\"));
   }
 #endif//NSIS_CONFIG_UNINSTALL_SUPPORT
 #ifdef NSIS_SUPPORT_MOVEONREBOOT
@@ -2710,14 +2708,43 @@ int CEXEBuild::write_output(void)
   crc32_t crc=0;
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   crc32_t crc_ex=0;
-#endif
+#endif//NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   {
-    tstring full_path = get_full_path(build_output_filename);
+    tstring full_path = get_full_path(build_output_filename), fnamebuf = get_file_name(build_output_filename);
     notify(MakensisAPI::NOTIFY_OUTPUT, full_path.c_str());
     INFO_MSG(_T("\nOutput: \"%") NPRIs _T("\"\n"), full_path.c_str());
+    const TCHAR *fname = fnamebuf.c_str();
+    // Warn when special compatibility names are used. See also: http://github.com/wixtoolset/wix4/commit/3f4341b8ac4d13dffb1d6ba773d48ccc0ab07cf8
+    if (!_tcsicmp(fname, _T("setup.exe")))
+    {
+      const bool orgdispwarn = display_warnings;
+      display_warnings = false; // Don't display warning inline in the middle of our statistics output.
+      warning(_T("Insecure filename \"%") NPRIs _T("\", Windows will unsafely load compatibility shims into the process."), fname);
+      display_warnings = orgdispwarn;
+    }
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-    if (!build_datablock.getlen())
-      build_external_file = 0;
+    // build_external_file: 0=auto, 1=off, 2=on
+    if (build_datablock.getlen() > 0x7f0fffff) // 2GB - 16MB (potential exehead size compensation)
+    {
+      if (build_external_file == 1)
+      {
+        ERROR_MSG(_T("Error: can't continue, datablock bigger than file output limit (2GB).\n"));
+        return PS_ERROR;
+      }
+      else
+      {
+        if (build_datablock.getlen() > (sizeof(IGrowBufPtr::size_type) > 4 ? 0x7fffffffffffffff : 0x7fffffff))
+        {
+          ERROR_MSG(_T("Error: can't continue, datablock bigger than internal limit (%u") _T("%") NPRIs _T("B).\n"), sizeof(IGrowBufPtr::size_type) > 4 ? 8 : 2, sizeof(IGrowBufPtr::size_type) > 4 ? _T("E") : _T("G"));
+          return PS_ERROR;
+        }
+        build_external_file = 1;
+      }
+    }
+    else
+      build_external_file = build_external_file < 2 ? 0 : 1;
+
+    // build_external_file becomes true|false from this point on.
     if (build_external_file)
     {
       tstring full_path_ex = remove_file_extension(full_path);
@@ -2725,7 +2752,7 @@ int CEXEBuild::write_output(void)
       my_strncpy(build_output_external_filename, full_path_ex.c_str(), 512);
       INFO_MSG(_T("Output: \"%") NPRIs _T("\"\n"), build_output_external_filename);
     }
-#endif
+#endif//NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   }
 
   FileWriter fp;
@@ -2741,7 +2768,7 @@ int CEXEBuild::write_output(void)
     ERROR_MSG(_T("Can't open output file (data)\n"));
     return PS_ERROR;
   }
-#endif
+#endif//NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   if (fp.Fwrite(m_exehead,1,m_exehead_size) != m_exehead_size)
   {
     ERROR_MSG(_T("Error: can't write %d bytes to output\n"),m_exehead_size);
@@ -2805,11 +2832,6 @@ int CEXEBuild::write_output(void)
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
       if (build_external_file)
       {
-        if (build_datablock.getlen() > (sizeof(size_t) > 4 ? 0x7fffffffffffffff : 0x7fffffff))
-        {
-          ERROR_MSG(_T("Error: can't continue, external file datablock bigger than current NSIS limit (%u") _T("%") NPRIs _T("B).\n"), sizeof(size_t) > 4 ? 8 : 2, sizeof(size_t) > 4 ? _T("E") : _T("G"));
-          return PS_ERROR;
-        }
         fh.length_of_all_following_data=ihd.getlen()+(int)sizeof(firstheader)+(build_crcchk?sizeof(crc32_t):0);
         IGrowBufPtr::size_type db_size = build_datablock.getlen()+(build_crcchk?sizeof(crc32_t):0);
         fh.datablock_lowpart = (DWORD)db_size;
@@ -2819,7 +2841,7 @@ int CEXEBuild::write_output(void)
         fh.datablock_highpart |= 0x80000000;
       }
       else
-#endif
+#endif//NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
       {
         if (ihd.getlen()+build_datablock.getlen()+(int)sizeof(firstheader)+(build_crcchk?sizeof(crc32_t):0) > 0x7fffffff)
         {
@@ -2987,7 +3009,7 @@ int CEXEBuild::write_output(void)
       total_usize_ex += totsizadd; // Might not be accurate, it is more important to not overflow the additions coming up
     }
     else
-#endif
+#endif//NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
     {
       UINT future = (build_crcchk ? sizeof(int) : 0) + (uninstall_size > 0 ? uninstall_size_full : 0);
       UINT maxsize = (~(UINT)0) - (total_usize + future), totsizadd = dbsizeu < maxsize ? (UINT)dbsizeu : maxsize;
@@ -3007,7 +3029,7 @@ int CEXEBuild::write_output(void)
   if (build_compress_whole) {
     INFO_MSG(_T("Compressed data:          "));
   }
-//INFO_MSG(_T("test\n"));
+
   if (build_datablock.getlen())
   {
     build_datablock.setro(TRUE);
@@ -3015,11 +3037,8 @@ int CEXEBuild::write_output(void)
     intptr_t left = dbl;
     while (left > 0)
     {
-//INFO_MSG(_T("test1\n"));
       int l = (int)min(build_filebuflen, left);
-//INFO_MSG(_T("test2\n"));
       char *dbptr = (char *) build_datablock.get(dbl - left, l);
-//INFO_MSG(_T("test3\n"));
 #ifdef NSIS_CONFIG_COMPRESSION_SUPPORT
       if (build_compress_whole)
       {
@@ -3029,19 +3048,16 @@ int CEXEBuild::write_output(void)
       else
 #endif
       {
-//INFO_MSG(_T("test4\n"));
 #ifdef NSIS_CONFIG_CRC_SUPPORT
         crc=CRC32(crc,(unsigned char *)dbptr,l);
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-//INFO_MSG(_T("test5\n"));
         if (build_external_file)
           crc_ex=CRC32(crc_ex,(unsigned char *)dbptr,l);
-#endif
+#endif//NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 #endif
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
         if (build_external_file)
         {
-//INFO_MSG(_T("test6\n"));
           if ((int)fp_ex.Fwrite(dbptr,1,l) != l)
           {
             ERROR_MSG(_T("Error: can't write %d bytes to output\n"),l);
@@ -3050,7 +3066,7 @@ int CEXEBuild::write_output(void)
           fp_ex.Fflush();
         }
         else
-#endif
+#endif//NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
         {
           if ((int)fp.Fwrite(dbptr,1,l) != l)
           {
@@ -3120,11 +3136,9 @@ int CEXEBuild::write_output(void)
     fp.Fseek(fend,SEEK_SET); // reset eof flag
   }
 #endif
-//INFO_MSG(_T("test\n"));
 
   if (build_crcchk)
   {
-//INFO_MSG(_T("test\n"));
     total_usize+=sizeof(int);
     int rcrc = FIX_ENDIAN_INT32(crc);
     if (fp.Fwrite(&rcrc,1,sizeof(crc32_t)) != sizeof(crc32_t))
@@ -3133,7 +3147,6 @@ int CEXEBuild::write_output(void)
       return PS_ERROR;
     }
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-//INFO_MSG(_T("test\n"));
     if (build_external_file)
     {
       total_usize+=sizeof(int);
@@ -3173,7 +3186,7 @@ int CEXEBuild::write_output(void)
     fp_ex.Fclose();
   }
   else
-#endif
+#endif//NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   {
     long fileend = fp.Ftell();
     UINT pc=(UINT)(((UINT64)fileend*1000)/(total_usize));
@@ -3585,44 +3598,22 @@ void CEXEBuild::set_verbosity(int lvl)
   g_display_errors = display_errors;
 }
 
-void CEXEBuild::warning(const TCHAR *s, ...)
+void CEXEBuild::warninghelper(const TCHAR *msg)
 {
-  ExpandoString<TCHAR, NSIS_MAX_STRLEN + 100> buf;
-  va_list val;
-  va_start(val,s);
-  buf.StrFmt(s,val);
-  va_end(val);
+  m_warnings.add(msg,0);
 
-  m_warnings.add(buf,0);
-  notify(MakensisAPI::NOTIFY_WARNING,buf.GetPtr());
-  if (display_warnings)
-  {
-    PrintColorFmtMsg_WARN(_T("warning: %") NPRIs _T("\n"),buf.GetPtr());
-  }
-}
-
-void CEXEBuild::warning_fl(const TCHAR *s, ...)
-{
-  ExpandoString<TCHAR, NSIS_MAX_STRLEN + 100> buf;
-  va_list val;
-  va_start(val,s);
-  size_t cchMsg = buf.StrFmt(s,val);
-  va_end(val);
-
-  buf.Reserve(cchMsg+2+_tcslen(curfilename)+50+1+1);
-  _stprintf(&buf[cchMsg],_T(" (%") NPRIs _T(":%u)"),curfilename,linecnt);
-
-  m_warnings.add(buf,0);
-
-  MakensisAPI::notify_e hostcode = MakensisAPI::NOTIFY_WARNING;
   extern bool g_warnaserror;
+  MakensisAPI::notify_e hostnotifyevnt = MakensisAPI::NOTIFY_WARNING;
   if (g_warnaserror)
-    hostcode = MakensisAPI::NOTIFY_ERROR, display_warnings = display_errors;
-  notify(hostcode,buf.GetPtr());
+  {
+    hostnotifyevnt = MakensisAPI::NOTIFY_ERROR;
+    display_warnings = display_errors;
+  }
+  notify(hostnotifyevnt, msg);
 
   if (display_warnings)
   {
-    PrintColorFmtMsg_WARN(_T("warning: %") NPRIs _T("\n"),buf.GetPtr());
+    PrintColorFmtMsg_WARN(_T("warning: %") NPRIs _T("\n"), msg);
   }
   if (g_warnaserror)
   {
@@ -3631,6 +3622,30 @@ void CEXEBuild::warning_fl(const TCHAR *s, ...)
     if (!has_called_write_output) g_display_errors = false; // This is a hack to avoid the "stale file in %temp%" warning.
     extern void quit(); quit();
   }
+}
+
+void CEXEBuild::warning(const TCHAR *s, ...)
+{
+  ExpandoString<TCHAR, NSIS_MAX_STRLEN + 100> buf;
+  va_list val;
+  va_start(val,s);
+  buf.StrFmt(s,val);
+  va_end(val);
+
+  warninghelper(buf.GetPtr());
+}
+
+void CEXEBuild::warning_fl(const TCHAR *s, ...)
+{
+  ExpandoString<TCHAR, NSIS_MAX_STRLEN + 100> buf;
+  va_list val;
+  va_start(val,s);
+  size_t cchMsg = buf.StrFmt(s, val);
+  va_end(val);
+
+  buf.Reserve(cchMsg+2+_tcslen(curfilename)+50+1+!0);
+  _stprintf(&buf[cchMsg], _T(" (%") NPRIs _T(":%u)"), curfilename, linecnt);
+  warninghelper(buf.GetPtr());
 }
 
 void CEXEBuild::ERROR_MSG(const TCHAR *s, ...) const
@@ -3643,10 +3658,10 @@ void CEXEBuild::ERROR_MSG(const TCHAR *s, ...) const
     buf.StrFmt(s,val);
     va_end(val);
 
-    notify(MakensisAPI::NOTIFY_ERROR,buf.GetPtr());
+    notify(MakensisAPI::NOTIFY_ERROR, buf.GetPtr());
     if (display_errors)
     {
-      PrintColorFmtMsg_ERR(_T("%") NPRIs ,buf.GetPtr());
+      PrintColorFmtMsg_ERR(_T("%") NPRIs, buf.GetPtr());
     }
   }
 }
