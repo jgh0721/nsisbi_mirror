@@ -56,6 +56,10 @@
 #  include "Plugins.h"
 #endif //NSIS_CONFIG_PLUGIN_SUPPORT
 
+#ifdef NSIS_CONFIG_CRC_SUPPORT
+#  include "crc32.h"
+#endif //NSIS_CONFIG_CRC_SUPPORT
+
 #define PS_OK 0
 #define PS_EOF 1
 #define PS_ERROR 50
@@ -266,9 +270,9 @@ class CEXEBuild {
     int add_label(const TCHAR *name);
     int add_entry(const entry *ent);
     int add_entry_direct(int which, int o0=0, int o1=0, int o2=0, int o3=0, int o4=0, int o5=0, int o6=0);
-    IGrowBufPtr::size_type add_db_data(IMMap *map); // returns offset
-    IGrowBufPtr::size_type add_db_data(const char *data, int length); // returns offset
-    IGrowBufPtr::size_type add_db_data(const char *data, size_t length) { assert(length <= 0x7FFFFFFF); return add_db_data(data, (int)length); }
+    IGrowBufPtr::size_type add_db_data(IMMap *map, crc32_t *ex_crc); // returns offset
+    IGrowBufPtr::size_type add_db_data(const char *data, int length, crc32_t *ex_crc); // returns offset
+    IGrowBufPtr::size_type add_db_data(const char *data, size_t length, crc32_t *ex_crc) { assert(length <= 0x7FFFFFFF); return add_db_data(data, (int)length, ex_crc); }
     IGrowBufPtr::size_type add_data(const char *data, int length, IGrowBuf *dblock); // returns offset
     int add_string(const TCHAR *string, int process=1, UINT codepage=-2); // returns offset (in string table)
     int add_asciistring(const TCHAR *string, int process=1); // For hardcoded 7bit/ASCII strings
@@ -289,6 +293,9 @@ class CEXEBuild {
     // build.cpp functions used mostly within build.cpp
     IGrowBufPtr::size_type datablock_optimize(IGrowBufPtr::size_type start_offset, int first_int);
     bool datablock_finddata(IMMap&mmap, IGrowBufPtr::size_type mmstart, int size, IGrowBufPtr::size_type*ofs);
+#ifdef NSIS_CONFIG_CRC_SUPPORT
+    bool CEXEBuild::datablock_crcdata(IMMap *in, IGrowBufPtr::size_type start, int len, crc32_t *ex_crc);
+#endif //NSIS_CONFIG_CRC_SUPPORT
     void printline(int l);
     int process_jump(LineParser &line, int wt, int *offs);
 

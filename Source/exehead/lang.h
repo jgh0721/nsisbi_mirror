@@ -33,8 +33,6 @@
 
 #define _LANG_VERIFYINGINST _T("verifying installer: %d%%")
 
-#define _LANG_VERIFYINGDATA _T("verifying data: %d%%")
-
 #define _LANG_UNPACKING _T("unpacking data: %d%%")
 
 #define _LANG_CANTOPENSELF _T("Error launching installer") // same as uninstiniterror for size

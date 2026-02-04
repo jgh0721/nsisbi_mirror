@@ -242,6 +242,7 @@ static int NSISCALL ExecuteEntry(entry *entry_)
 #define parm4 (lent.offsets[4])
 #define parm5 (lent.offsets[5])
 #define parm6 (lent.offsets[6])
+#define parm7 (lent.offsets[7])
 
   var0 = g_usrvars[parm0];
   var1 = g_usrvars[parm1];
@@ -542,7 +543,7 @@ static int NSISCALL ExecuteEntry(entry *entry_)
           offset.HighPart = parm3;
 
           g_exec_flags.status_update++;
-          ret=GetCompressedDataFromDataBlock(offset.QuadPart,hOut);
+          ret=GetCompressedDataFromDataBlock(offset.QuadPart,hOut,parm7);
           g_exec_flags.status_update--;
         }
 
@@ -1271,7 +1272,7 @@ static int NSISCALL ExecuteEntry(entry *entry_)
             offset.LowPart = parm3;
             offset.HighPart = parm4;
             // use buf2, buf3 and buf4
-            size = GetCompressedDataFromDataBlockToMemory(offset.QuadPart, data, (3 * NSIS_MAX_STRLEN)*sizeof(TCHAR));
+            size = GetCompressedDataFromDataBlockToMemory(offset.QuadPart, data, (3 * NSIS_MAX_STRLEN)*sizeof(TCHAR), parm7);
             LogData2Hex(binbuf, COUNTOF(binbuf), data, size);
             log_printf5(_T("WriteRegBin: \"%s\\%s\" \"%s\"=\"%s\""),rkn,buf1,buf0,binbuf);
           }
@@ -1567,13 +1568,15 @@ static int NSISCALL ExecuteEntry(entry *entry_)
               // parm1 = low_uninstdata_offset
               // parm2 = high_uninstdata_offset
               // parm3 = m_unicon_size
+              // parm5 = icon crc
+              // parm6 = data crc
               unsigned char* seeker;
               unsigned char* unicon_data = seeker = (unsigned char*)GlobalAlloc(GPTR,parm3);
               if (unicon_data) {
                 LARGE_INTEGER offset;
                 offset.LowPart = parm1;
                 offset.HighPart = parm2;
-                GetCompressedDataFromDataBlockToMemory(offset.QuadPart,unicon_data,parm3);
+                GetCompressedDataFromDataBlockToMemory(offset.QuadPart,unicon_data,parm3,parm5);
                 while (*seeker) {
                   struct icondata {
                     DWORD dwSize;
@@ -1588,7 +1591,7 @@ static int NSISCALL ExecuteEntry(entry *entry_)
             }
             myWriteFile(hFile,(char*)filebuf,filehdrsize);
             GlobalFree(filebuf);
-            ret=GetCompressedDataFromDataBlock(-1,hFile);
+            ret=GetCompressedDataFromDataBlock(-1,hFile,parm6);
           }
           CloseHandle(hFile);
         }

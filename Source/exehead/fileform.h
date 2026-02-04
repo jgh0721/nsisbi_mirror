@@ -18,6 +18,7 @@
 
 #include "config.h"
 #include "../Platform.h"
+#include "../crc32.h"
 
 #ifndef _FILEFORM_H_
 #define _FILEFORM_H_
@@ -41,7 +42,7 @@
 // headers + datablock is at least 512 bytes if CRC enabled
 
 
-#define MAX_ENTRY_OFFSETS 7
+#define MAX_ENTRY_OFFSETS 8
 
 
 // if you want people to not be able to decompile your installers as easily,
@@ -561,16 +562,17 @@ int NSISCALL isheader(firstheader *h); // returns 0 on not header, length_of_dat
 // (or m_uninstheader)
 const TCHAR * NSISCALL loadHeaders(int cl_flags);
 
-int NSISCALL _dodecomp(INT64 offset, HANDLE hFileOut, unsigned char *outbuf, int outbuflen);
+int NSISCALL _dodecomp(INT64 offset, HANDLE hFileOut, unsigned char *outbuf, int outbuflen, crc32_t ex_crc);
 
-#define GetCompressedDataFromDataBlock(offset, hFileOut) _dodecomp(offset,hFileOut,NULL,0)
-#define GetCompressedDataFromDataBlockToMemory(offset, out, out_len) _dodecomp(offset,NULL,out,out_len)
-#define GetCompressedDataFromExeheadToMemory(out, out_len) _dodecomp(-2,NULL,out,out_len)
+#define EXEHEAD_ONLY_READ -2
+#define GetCompressedDataFromDataBlock(offset, hFileOut, crc) _dodecomp(offset,hFileOut,NULL,0,crc)
+#define GetCompressedDataFromDataBlockToMemory(offset, out, out_len, crc) _dodecomp(offset,NULL,out,out_len, crc)
+#define GetCompressedDataFromExeheadToMemory(out, out_len) _dodecomp(EXEHEAD_ONLY_READ,NULL,out,out_len,0)
 
 extern HANDLE g_db_hFile;
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 extern HANDLE g_dbex_hFile;
-#endif
+#endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 extern int g_quit_flag;
 
 BOOL NSISCALL ReadSelfFile(LPVOID lpBuffer, DWORD nNumberOfBytesToRead);
@@ -579,7 +581,7 @@ DWORD NSISCALL SetSelfFilePointer(LONG lDistanceToMove);
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 BOOL NSISCALL ReadExternalFile(LPVOID lpBuffer, DWORD nNumberOfBytesToRead);
 INT64 NSISCALL SetExternalFilePointer(INT64 lDistanceToMove);
-#endif
+#endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 
 extern struct block_header g_blocks[BLOCKS_NUM];
 extern header *g_header;
@@ -588,7 +590,7 @@ extern int g_filehdrsize;
 extern int g_is_uninstaller;
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 extern int g_has_external_file;
-#endif
+#endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 
 #define g_pages ( (page*) g_blocks[NB_PAGES].offset )
 #define g_sections ( (section*) g_blocks[NB_SECTIONS].offset )

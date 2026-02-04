@@ -250,7 +250,7 @@ CEXEBuild::CEXEBuild(signed char pponly) :
 
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   build_external_file = -1; // -1 = auto, 0 = off, 1 = on
-#endif//NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+#endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 
   build_strlist.addemptystring();
   ubuild_strlist.addemptystring();
@@ -824,7 +824,26 @@ bool CEXEBuild::datablock_finddata(IMMap&mmap, IGrowBufPtr::size_type mmstart, i
   return false;
 }
 
-IGrowBufPtr::size_type CEXEBuild::add_db_data(IMMap *mmap) // returns offset
+#ifdef NSIS_CONFIG_CRC_SUPPORT
+bool CEXEBuild::datablock_crcdata(IMMap *in, IGrowBufPtr::size_type start, int len, crc32_t *ex_crc)
+{
+  int left = len;
+  crc32_t crc = 0;
+
+  if (!in || len < 0 || !ex_crc) return false;
+  while (left > 0)
+  {
+    int l = min(build_filebuflen, left);
+    crc = CRC32(crc, (unsigned char *)in->get(start + len - left, l), l);
+    in->release();
+    left -= l;
+  }
+  *ex_crc = crc;
+  return true;
+}
+#endif //NSIS_CONFIG_CRC_SUPPORT
+
+IGrowBufPtr::size_type CEXEBuild::add_db_data(IMMap *mmap, crc32_t *ex_crc) // returns offset
 {
   build_compressor_set = true;
 
@@ -932,6 +951,9 @@ IGrowBufPtr::size_type CEXEBuild::add_db_data(IMMap *mmap) // returns offset
 
         *(int*)db->get(st, sizeof(int)) = FIX_ENDIAN_INT32(used | 0x80000000);
         db->release();
+#ifdef NSIS_CONFIG_CRC_SUPPORT
+        datablock_crcdata(db, st + sizeof(int), used, ex_crc);
+#endif //NSIS_CONFIG_CRC_SUPPORT
 
         IGrowBufPtr::size_type nst = datablock_optimize(st, used | 0x80000000);
         if (nst == st) db_comp_save += length - used;
@@ -970,6 +992,9 @@ IGrowBufPtr::size_type CEXEBuild::add_db_data(IMMap *mmap) // returns offset
       mmap->release();
       left -= l;
     }
+#ifdef NSIS_CONFIG_CRC_SUPPORT
+    datablock_crcdata(db, st + sizeof(int), length, ex_crc);
+#endif //NSIS_CONFIG_CRC_SUPPORT
 
     st = datablock_optimize(st, length);
   }
@@ -978,11 +1003,11 @@ IGrowBufPtr::size_type CEXEBuild::add_db_data(IMMap *mmap) // returns offset
   return st;
 }
 
-IGrowBufPtr::size_type CEXEBuild::add_db_data(const char *data, int length) // returns offset
+IGrowBufPtr::size_type CEXEBuild::add_db_data(const char *data, int length, crc32_t *ex_crc) // returns offset
 {
   MMapFake fakemap;
   fakemap.set(data, length);
-  return add_db_data(&fakemap);
+  return add_db_data(&fakemap, ex_crc);
 }
 
 IGrowBufPtr::size_type CEXEBuild::add_data(const char *data, int length, IGrowBuf *dblock) // returns offset
@@ -2641,9 +2666,7 @@ int CEXEBuild::write_output(void)
   RET_UNLESS_OK( uninstall_generate() );
 
   crc32_t crc=0;
-#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-  crc32_t crc_ex=0;
-#endif//NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+
   {
     tstring full_path = get_full_path(build_output_filename), fnamebuf = get_file_name(build_output_filename);
     notify(MakensisAPI::NOTIFY_OUTPUT, full_path.c_str());
@@ -2667,7 +2690,7 @@ int CEXEBuild::write_output(void)
   }
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   FileWriter fp_ex;
-#endif//NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+#endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   if (fp.Fwrite(m_exehead,1,m_exehead_size) != m_exehead_size)
   {
     ERROR_MSG(_T("Error: can't write %d bytes to output\n"),m_exehead_size);
@@ -2743,13 +2766,13 @@ int CEXEBuild::write_output(void)
           ERROR_MSG(_T("Can't open output file (data)\n"));
           return PS_ERROR;
         }
-        if (build_datablock.getlen()+(build_crcchk?sizeof(crc32_t):0) > IGrowBufPtr::getlimit())
+        if (build_datablock.getlen() > IGrowBufPtr::getlimit())
         {
           ERROR_MSG(_T("Error: can't continue, datablock bigger than current NSIS limit (%d%") NPRIs _T("B).\n"), IGrowBufPtr::islimited() ? 2 : 8, IGrowBufPtr::islimited() ? _T("G") : _T("E"));
           return PS_ERROR;
         }
         fh.length_of_all_following_data=ihd.getlen()+(int)sizeof(firstheader)+(build_crcchk?sizeof(crc32_t):0);
-        IGrowBufPtr::size_type db_size = build_datablock.getlen()+(build_crcchk?sizeof(crc32_t):0);
+        IGrowBufPtr::size_type db_size = build_datablock.getlen();
         fh.datablock_lowpart = (DWORD)db_size;
         fh.datablock_highpart = (DWORD)(db_size>>32);
         // add the external file flag to the top bit, this limits the
@@ -2757,7 +2780,7 @@ int CEXEBuild::write_output(void)
         fh.datablock_highpart |= 0x80000000;
       }
       else
-#endif//NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+#endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
       {
         if (length_of_all_following_data > INT_MAX)
         {
@@ -2925,7 +2948,7 @@ int CEXEBuild::write_output(void)
       total_usize_ex += totsizadd; // Might not be accurate, it is more important to not overflow the additions coming up
     }
     else
-#endif//NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+#endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
     {
       UINT future = (build_crcchk ? sizeof(int) : 0) + (uninstall_size > 0 ? uninstall_size_full : 0);
       UINT maxsize = (~(UINT)0) - (total_usize + future), totsizadd = dbsizeu < maxsize ? (UINT)dbsizeu : maxsize;
@@ -2964,13 +2987,6 @@ int CEXEBuild::write_output(void)
       else
 #endif
       {
-#ifdef NSIS_CONFIG_CRC_SUPPORT
-        crc=CRC32(crc,(unsigned char *)dbptr,l);
-#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-        if (build_external_file)
-          crc_ex=CRC32(crc_ex,(unsigned char *)dbptr,l);
-#endif//NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-#endif
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
         if (build_external_file)
         {
@@ -2982,8 +2998,11 @@ int CEXEBuild::write_output(void)
           fp_ex.Fflush();
         }
         else
-#endif//NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+#endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
         {
+#ifdef NSIS_CONFIG_CRC_SUPPORT
+          crc=CRC32(crc,(unsigned char *)dbptr,l);
+#endif
           if ((int)fp.Fwrite(dbptr,1,l) != l)
           {
             ERROR_MSG(_T("Error: can't write %d bytes to output\n"),l);
@@ -2995,12 +3014,6 @@ int CEXEBuild::write_output(void)
       build_datablock.release();
       left -= l;
     }
-#ifdef NSIS_CONFIG_CRC_SUPPORT
-#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-    if (build_external_file)
-      crc=CRC32(crc,(unsigned char *)&crc_ex,4);
-#endif
-#endif
     build_datablock.setro(FALSE);
     build_datablock.clear();
   }
@@ -3062,24 +3075,7 @@ int CEXEBuild::write_output(void)
       ERROR_MSG(_T("Error: can't write %d bytes to output\n"),sizeof(crc32_t));
       return PS_ERROR;
     }
-#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-    if (build_external_file)
-    {
-      total_usize+=sizeof(int);
-      int rcrc_ex = FIX_ENDIAN_INT32(crc_ex);
-      if (fp_ex.Fwrite(&rcrc_ex,1,sizeof(crc32_t)) != sizeof(crc32_t))
-      {
-        ERROR_MSG(_T("Error: can't write %d bytes to output\n"),sizeof(crc32_t));
-        return PS_ERROR;
-      }
-      INFO_MSG(_T("Exe CRC (0x%08X):              4 / 4 bytes\n"),crc);
-      INFO_MSG(_T("Bin CRC (0x%08X):              4 / 4 bytes\n"),crc_ex);
-    }
-    else
-#endif
-    {
-      INFO_MSG(_T("CRC (0x%08X):                  4 / 4 bytes\n"),crc);
-    }
+    INFO_MSG(_T("CRC (0x%08X):                  4 / 4 bytes\n"),crc);
   }
   INFO_MSG(_T("\n"));
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
@@ -3102,7 +3098,7 @@ int CEXEBuild::write_output(void)
     fp_ex.Fclose();
   }
   else
-#endif//NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
+#endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
   {
     long fileend = fp.Ftell();
     UINT pc=(UINT)(((UINT64)fileend*1000)/(total_usize));
@@ -3226,21 +3222,8 @@ int CEXEBuild::uninstall_generate()
     int ents = build_header.blocks[NB_ENTRIES].num;
     int uns = uninstaller_writes_used;
     IGrowBufPtr::size_type uninstdata_offset = build_datablock.getlen();
-    while (ents--)
-    {
-      if (ent->which == EW_WRITEUNINSTALLER)
-      {
-        ent->offsets[1] = (DWORD)uninstdata_offset;
-        ent->offsets[2] = (DWORD)(uninstdata_offset>>32);
-        ent->offsets[3] = (int) m_unicon_size;
-        uns--;
-        if (!uns)
-          break;
-      }
-      ent++;
-    }
-
-    if (add_db_data((char *)unicon_data,m_unicon_size) < 0)
+    crc32_t crc_ico = 0;
+    if (add_db_data((char *)unicon_data,m_unicon_size,&crc_ico) < 0)
     {
       delete [] unicon_data;
       return PS_ERROR;
@@ -3406,8 +3389,25 @@ int CEXEBuild::uninstall_generate()
     }
 #endif
 
-    if (add_db_data(&udata) < 0)
+    crc32_t crc_undata = 0;
+    if (add_db_data(&udata, &crc_undata) < 0)
       return PS_ERROR;
+
+    while (ents--)
+    {
+      if (ent->which == EW_WRITEUNINSTALLER)
+      {
+        ent->offsets[1] = (DWORD)uninstdata_offset;
+        ent->offsets[2] = (DWORD)(uninstdata_offset>>32);
+        ent->offsets[3] = (int) m_unicon_size;
+        ent->offsets[5] = FIX_ENDIAN_INT32(crc_ico);
+        ent->offsets[6] = FIX_ENDIAN_INT32(crc_undata);
+        uns--;
+        if (!uns)
+          break;
+      }
+      ent++;
+    }
 
     udata.clear();
 

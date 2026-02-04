@@ -5502,10 +5502,12 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
           if (*p) PRINTHELP()
           SCRIPT_MSG(_T("WriteRegBin: %") NPRIs _T("\\%") NPRIs _T("\\%") NPRIs _T("=%") NPRIs _T("\n"),
             line.gettoken_str(1),line.gettoken_str(2),line.gettoken_str(3),line.gettoken_str(4));
-          IGrowBufPtr::size_type offset = add_db_data(data,data_len); 
+          crc32_t crc = 0;
+          IGrowBufPtr::size_type offset = add_db_data(data,data_len,&crc);
           ent.offsets[3]=(DWORD)offset;
           ent.offsets[4]=(DWORD)(offset>>32);
           ent.offsets[5]=ent.offsets[6]=REG_BINARY;
+          ent.offsets[7]=FIX_ENDIAN_INT32(crc);
           if (offset < 0) return PS_ERROR;
         }
         if (which_token == TOK_WRITEREGDWORD)
@@ -6559,9 +6561,11 @@ int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, con
       ent.offsets[1]=add_string(buf);
     }
   }
-  IGrowBufPtr::size_type db_offset=add_db_data(&mmap);
+  crc32_t crc = 0;
+  IGrowBufPtr::size_type db_offset=add_db_data(&mmap, &crc);
   ent.offsets[2]=(DWORD)db_offset;
   ent.offsets[3]=(DWORD)(db_offset>>32);
+  ent.offsets[7]=FIX_ENDIAN_INT32(crc);
 
   mmap.clear();
 
