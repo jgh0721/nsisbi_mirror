@@ -33,8 +33,8 @@ RSH="C:\Program Files\PuTTY\plink.exe" -2 -l kichik nsis.sourceforge.net
 SFTP="C:\Program Files\PuTTY\psftp.exe" -2 -l kichik,nsis -batch -b %s frs.sourceforge.net
 
 [wiki]
-PURGE_URL=http://nsis.sourceforge.net/%s?action=purge
-UPDATE_URL=http://nsis.sourceforge.net/Special:Simpleupdate?action=raw
+PURGE_URL=https://nsis.sourceforge.io/%s?action=purge
+UPDATE_URL=https://nsis.sourceforge.io/Special:Simpleupdate?action=raw
 
 [svn2cl]
 SVN2CL_XSL=svn2cl.xsl
@@ -62,6 +62,8 @@ TODO
 """
 
 import os
+import os.path
+import shutil
 import sys
 import time
 import Image, ImageFont, ImageDraw
@@ -70,6 +72,10 @@ import time
 import pysvn
 
 ### read config
+
+if not os.path.isfile('release.cfg'):
+    print 'Unable to find release.cfg. Is this the right working directory?'
+    sys.exit(1)
 
 cfg = ConfigParser()
 cfg.read('release.cfg')
@@ -161,6 +167,12 @@ def Confirm():
 
 def StartLog():
 	open('release-%s.log' % VERSION, 'w').write('releasing version %s at %s\n\n' % (VERSION, time.ctime()))
+	
+def DeleteOldFolders():
+    for d in ['strlen_8192', 'log', 'insttest', 'insttestscons']:
+        if os.path.isdir(d):
+            log('Deleting %s' % d)
+            shutil.rmtree(d)
 
 def RunTests():
 	print 'running tests...'
@@ -445,6 +457,7 @@ def UpdateWiki():
 def ToDo():
 	print 'automatic phase done\n'
 	print """
+ * Make new release files the default download
  * Edit update.php
  * Post news item
  * http://en.wikipedia.org/w/index.php?title=Nullsoft_Scriptable_Install_System&action=edit
@@ -459,6 +472,7 @@ def CloseLog():
 
 Confirm()
 StartLog()
+DeleteOldFolders()
 RunTests()
 TestSubversionEOL()
 CreateMenuImage()

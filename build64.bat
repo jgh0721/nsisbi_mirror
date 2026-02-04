@@ -1,1 +1,1 @@
-scons PREFIX="C:\NSIS\nsis-binary-7140-3" install TARGET_ARCH="amd64" ZLIB_W32="C:\NSIS\zlib128-dll-win64"
+scons PREFIX="C:\NSIS\nsis-binary-7208-1" install TARGET_ARCH="amd64" ZLIB_W32="C:\NSIS\zlib128-dll-win64"

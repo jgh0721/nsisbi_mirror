@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2019 Nullsoft and Contributors
+ * Copyright (C) 1999-2020 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -39,7 +39,7 @@
 #  ifdef _UNICODE
 #    include <wchar.h>
 #  endif
-#  define _myseek64 lseek
+#  define _myseek64 lseek // needs _FILE_OFFSET_BITS=64 on 32 bit systems
 #  define _myfileno fileno
 #else // _WIN32
 #  define _myseek64 _lseeki64

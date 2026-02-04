@@ -4,7 +4,7 @@
  * This file is a part of LZMA compression module for NSIS.
  * 
  * Original LZMA SDK Copyright (C) 1999-2006 Igor Pavlov
- * Modifications Copyright (C) 2003-2019 Amir Szekely <kichik@netvision.net.il>
+ * Modifications Copyright (C) 2003-2020 Amir Szekely <kichik@netvision.net.il>
  * 
  * Licensed under the Common Public License version 1.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -136,9 +136,14 @@ StopCompilingDueBUG
 
 void LZMACALL lzmaInit(lzma_stream *s)
 {
-  /* size of lzma_stream minus the size of the two allocated buffer pointers.
-     we don't want to lose to pointer or else we won't be able to free them. */
-  size_t i = sizeof(lzma_stream) - (sizeof(unsigned char *) * 2);
+  size_t i = sizeof(lzma_stream);
+
+  if (s->dictionary)
+    lzmafree(s->dictionary);
+
+  if (s->dynamicData)
+    lzmafree(s->dynamicData);
+
   while (i--)
     ((Byte *)s)[i] = 0;
 
@@ -277,7 +282,7 @@ int LZMACALL lzmaDecode(lzma_stream *s)
     if (bit == 0)
     {
       probs = p + Literal + (LZMA_LIT_SIZE *
-        (((totalOut & literalPosMask) << lc) + (previousByte >> (8 - lc))));
+        ((((UInt32)totalOut & literalPosMask) << lc) + (previousByte >> (8 - lc))));
 
       if (state < 4) state = 0;
       else if (state < 10) state -= 3;

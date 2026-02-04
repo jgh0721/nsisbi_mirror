@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2019 Nullsoft and Contributors
+ * Copyright (C) 1999-2020 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -180,33 +180,42 @@ static HKEY NSISCALL RegCreateScriptKey(int RootKey, LPCTSTR SubKey, REGSAM RS)
 // RegDeleteKeyEx on 32-bit Windows accepts but ignores the KEY_WOW64_xxKEY flags and always uses the 
 // one and only native key. Our RegKeyOpen will intentionally fail if a incompatible WoW64 flag is used.
 #define DRTF_ONLYIFNOSUBKEYS DELREGKEY_ONLYIFNOSUBKEYS
+#define DRTF_ONLYIFNOVALUES  DELREGKEY_ONLYIFNOVALUES
 static LONG NSISCALL DeleteRegTree(HKEY hThisKey, LPCTSTR SubKey, REGSAM SamviewAndFlags)
 {
   HKEY hKey;
-  UINT onlyifempty = SamviewAndFlags & DRTF_ONLYIFNOSUBKEYS;
+  UINT onlyifnosubkeys = SamviewAndFlags & DRTF_ONLYIFNOSUBKEYS;
+  UINT onlyifnovalues  = SamviewAndFlags & DRTF_ONLYIFNOVALUES, valuesexistcheckinsubkeys = TRUE;
   REGSAM samview = SamviewAndFlags & (KEY_WOW64_32KEY|KEY_WOW64_64KEY);
-  LONG retval = RegKeyOpen(hThisKey, SubKey, KEY_ENUMERATE_SUB_KEYS|samview, &hKey);
+  LONG retval = RegKeyOpen(hThisKey, SubKey, KEY_ENUMERATE_SUB_KEYS|KEY_QUERY_VALUE|samview, &hKey);
   if (retval == ERROR_SUCCESS)
   {
     TCHAR child[MAX_PATH+1]; // NB - don't change this to static (recursive function)
+    if (onlyifnovalues)
+    {
+      DWORD cchName = 0;
+      retval = RegEnumValue(hKey, 0, child, &cchName, NULL, NULL, NULL, NULL);
+      if (retval != ERROR_NO_MORE_ITEMS) goto notempty;
+      if (!valuesexistcheckinsubkeys) SamviewAndFlags &= ~DRTF_ONLYIFNOVALUES;
+    }
     while (RegEnumKey(hKey, 0, child, COUNTOF(child)) == ERROR_SUCCESS)
     {
-      if (onlyifempty) return (RegCloseKey(hKey), ERROR_CAN_NOT_COMPLETE);
+      if (onlyifnosubkeys) notempty: return (RegCloseKey(hKey), ERROR_CAN_NOT_COMPLETE);
       if ((retval = DeleteRegTree(hKey, child, SamviewAndFlags)) != ERROR_SUCCESS) break;
     }
     RegCloseKey(hKey);
     {
-      typedef LONG (WINAPI * RegDeleteKeyExPtr)(HKEY, LPCTSTR, REGSAM, DWORD);
-      RegDeleteKeyExPtr RDKE = (RegDeleteKeyExPtr)
-      #ifdef _WIN64
-        RegDeleteKeyEx;
-      #else
+      typedef LONG (WINAPI * RegDeleteKeyExType)(HKEY, LPCTSTR, REGSAM, DWORD);
+      RegDeleteKeyExType RDKE = (RegDeleteKeyExType)
+      #if !defined(_WIN64) || defined(_M_IA64)
         myGetProcAddress(MGA_RegDeleteKeyEx);
-      #endif
-      if (RDKE)
-        retval = RDKE(hThisKey, SubKey, samview, 0);
-      else
+      if (!RDKE)
         retval = RegDeleteKey(hThisKey, SubKey);
+      else
+      #else
+        RegDeleteKeyEx;
+      #endif
+        retval = RDKE(hThisKey, SubKey, samview, 0);
     }
   }
   return retval;
@@ -493,7 +502,7 @@ static int NSISCALL ExecuteEntry(entry *entry_)
     case EW_EXTRACTFILE:
       {
         HANDLE hOut;
-        int ret;
+        FIRST_INT_TYPE ret;
         TCHAR *buf3 = GetStringFromParm(0x31);
         int overwriteflag = parm0 & 7;
 
@@ -600,9 +609,9 @@ static int NSISCALL ExecuteEntry(entry *entry_)
     case EW_VERIFYEXTERNALFILE:
       {
         exec_error++;
-        if (g_dbex_hFile != INVALID_HANDLE_VALUE && g_is_stub_installer && g_has_external_file)
+        if (g_dbex_hFile != INVALID_HANDLE_VALUE && g_is_stub_installer)
           exec_error--;
-        else if (g_is_stub_installer && g_has_external_file)
+        else if (g_is_stub_installer)
         {
           TCHAR *buf0 = GetStringFromParm(0x00);
           
@@ -615,44 +624,7 @@ static int NSISCALL ExecuteEntry(entry *entry_)
           validate_filename(buf0);
           g_dbex_hFile = myOpenFile(buf0, GENERIC_READ, OPEN_EXISTING);
           if (g_dbex_hFile != INVALID_HANDLE_VALUE)
-          {
-#ifdef NSIS_CONFIG_CRC_SUPPORT
-            XXH32_hash_t fhash = 0;
-            XXH32_state_t state;
-            UINT64 left;
-            ULARGE_INTEGER size;
-            
-            if (!g_do_hash)
-            {
-              exec_error--;
-              return 0;
-            }
-#ifdef NSIS_CONFIG_CRC_ANAL
-            size.LowPart = GetFileSize(g_dbex_hFile, &size.HighPart);
-            if (INVALID_FILE_SIZE == size.LowPart || GetLastError())
-              return 0;
-#else
-            size.QuadPart = g_ex_length.QuadPart;
-#endif
-            XXH32_reset(&state, 0);
-            left = size.QuadPart;
-            while (left > 0)
-            {
-              static char temp[32768];
-              DWORD l = (DWORD)(min(left, 32768));
-              if (!ReadExternalFile(temp, l)) break;
-              XXH32_update(&state, temp, l);
-              left -= l;
-            }
-            fhash = XXH32_digest(&state);
-            if (fhash == g_hash)
-#endif
-              exec_error--;
-#ifdef NSIS_CONFIG_CRC_SUPPORT
-            else
-              CloseHandle(g_dbex_hFile), g_dbex_hFile = INVALID_HANDLE_VALUE;
-#endif
-          }
+            exec_error--;
         }
       }
     break;
@@ -914,14 +886,15 @@ static int NSISCALL ExecuteEntry(entry *entry_)
     case EW_LOADANDSETIMAGE:
     {
       RECT r;
-      HANDLE hImage;
-      HWND hCtl=(parm2 & LASIF_HWND) ? GetHwndFromParm(1) : GetDlgItem(g_hwnd, parm1);
-      UINT it=parm2 & LASIM_IMAGE, exeres=parm2 & LASIF_EXERES, fitw=(UINT)parm2 >> LASIS_FITCTLW, fith=(parm2 & LASIF_FITCTLH) != 0;
-      LPCTSTR imgname = (parm2 & LASIF_STRID) ? GetStringFromParm(0x00) : MAKEINTRESOURCE(parm0);
+      HANDLE hNewImage, hPrevImage;
+      HWND hCtl=(parm3 & LASIF_HWND) ? GetHwndFromParm(2) : GetDlgItem(g_hwnd, parm2);
+      UINT it=parm3 & LASIM_IMAGE, exeres=parm3 & LASIF_EXERES, fitw=(UINT)parm3 >> LASIS_FITCTLW, fith=(parm3 & LASIF_FITCTLH) != 0;
+      LPCTSTR imgid = (parm3 & LASIF_STRID) ? GetStringFromParm(0x11) : MAKEINTRESOURCE(parm1);
       GetClientRect(hCtl, &r);
-      hImage=LoadImage(exeres ? g_hInstance : NULL, imgname, it, fitw*r.right, fith*r.bottom, parm2 & LASIM_LR);
-      hImage=(HANDLE)SendMessage(hCtl, STM_SETIMAGE, it, (LPARAM)hImage);
-      if (hImage && IMAGE_BITMAP == it) DeleteObject(hImage); // Delete the old image
+      hNewImage=LoadImage(exeres ? g_hInstance : NULL, imgid, it, fitw*r.right, fith*r.bottom, parm3 & LASIM_LR);
+      hPrevImage=(HANDLE)SendMessage(hCtl, STM_SETIMAGE, it, (LPARAM)hNewImage);
+      if (hPrevImage && IMAGE_BITMAP == it) DeleteObject(hPrevImage); // Delete the old bitmap
+      if (parm0 >= 0) iptrtostr(var0, (INT_PTR)hNewImage); // Optional output handle
     }
     break;
     case EW_CREATEFONT:
@@ -1356,11 +1329,11 @@ static int NSISCALL ExecuteEntry(entry *entry_)
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
             // use buf2, buf3 and buf4
             if (g_is_stub_installer)
-              size = GetCompressedDataFromExeHeadToMemory(offset.QuadPart, data, (3 * NSIS_MAX_STRLEN)*sizeof(TCHAR), parm7);
+              size = (int)GetCompressedDataFromExeHeadToMemory(offset.QuadPart, data, (3 * NSIS_MAX_STRLEN)*sizeof(TCHAR), parm7);
             else
 #endif
             {
-              size = GetCompressedDataFromDataBlockToMemory(offset.QuadPart, data, (3 * NSIS_MAX_STRLEN)*sizeof(TCHAR), parm7);
+              size = (int)GetCompressedDataFromDataBlockToMemory(offset.QuadPart, data, (3 * NSIS_MAX_STRLEN)*sizeof(TCHAR), parm7);
             }
             LogData2Hex(binbuf, COUNTOF(binbuf), data, size);
             log_printf6(_T("%s: \"%s\\%s\" \"%s\"=\"%s\""),logf,rkn,buf1,buf0,binbuf);
@@ -1480,7 +1453,7 @@ static int NSISCALL ExecuteEntry(entry *entry_)
         else if (which==EW_FPUTS)
         {
           GetStringFromParm(0x21); // load string in buf2, convert it to ANSI in buf1
-          WideCharToMultiByte(CP_ACP, 0, buf2, -1, (LPSTR) buf1, NSIS_MAX_STRLEN, NULL, NULL);
+          StrWideToACP(buf2, (LPSTR) buf1, NSIS_MAX_STRLEN);
           l=lstrlenA((LPCSTR)buf1);
         }
 #endif
@@ -1632,7 +1605,7 @@ static int NSISCALL ExecuteEntry(entry *entry_)
 #ifdef NSIS_CONFIG_UNINSTALL_SUPPORT
     case EW_WRITEUNINSTALLER:
       {
-        int ret=-666;
+        FIRST_INT_TYPE ret=-666;
         HANDLE hFile;
         TCHAR *buf1=GetStringFromParm(-0x10);
 
@@ -1697,7 +1670,14 @@ static int NSISCALL ExecuteEntry(entry *entry_)
           }
           CloseHandle(hFile);
         }
-        log_printf3(_T("created uninstaller: %d, \"%s\""),ret,buf1);
+        {
+          LARGE_INTEGER ret_value;
+          ret_value.QuadPart = ret;
+          if (ret_value.QuadPart < 0)
+            log_printf3(_T("created uninstaller: %d, \"%s\""),ret_value.LowPart,buf1);
+          else
+            log_printf3(_T("created uninstaller: %u, \"%s\""),ret_value.LowPart,buf1);
+        }
         {
           int str = LANG_CREATEDUNINST;
           if (ret < 0)
@@ -1816,6 +1796,32 @@ static int NSISCALL ExecuteEntry(entry *entry_)
     break;
 #endif//NSIS_CONFIG_COMPONENTPAGE
 
+    case EW_GETOSINFO:
+    {
+      //switch(parm0)
+      {
+#ifdef NSIS_SUPPORT_FNUTIL
+      //case 0:
+        {
+          TCHAR *outstr = var1;
+          IID kfid;
+          HRESULT(WINAPI*SHGKFP)(REFIID,DWORD,HANDLE,PWSTR*) = (HRESULT(WINAPI*)(REFIID,DWORD,HANDLE,PWSTR*)) myGetProcAddress(MGA_SHGetKnownFolderPath);
+          TCHAR *buf2 = GetStringFromParm(0x22), succ = FALSE;
+          if (SHGKFP && SUCCEEDED(ComIIDFromString(buf2, &kfid)))
+          {
+            PWSTR path;
+            HRESULT hr = SHGKFP(&kfid, parm3, NULL, &path);
+            if (SUCCEEDED(hr))
+              strcpyWideToT(outstr, path), CoTaskMemFree(path), ++succ;
+          }
+          if (!succ)
+            exec_error++, *outstr = _T('\0');
+        }
+        //break;
+#endif
+      }
+    }
+    break;
 #ifdef NSIS_LOCKWINDOW_SUPPORT
     case EW_LOCKWINDOW:
     {

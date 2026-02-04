@@ -4,7 +4,7 @@
  * This file is a part of LZMA compression module for NSIS.
  * 
  * Original LZMA SDK Copyright (C) 1999-2006 Igor Pavlov
- * Modifications Copyright (C) 2003-2019 Amir Szekely <kichik@netvision.net.il>
+ * Modifications Copyright (C) 2003-2020 Amir Szekely <kichik@netvision.net.il>
  * 
  * Licensed under the Common Public License version 1.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -63,6 +63,10 @@ extern "C" {
 #endif
 #endif
 
+#ifndef UInt64
+#define UInt64 UINT64
+#endif
+
 #ifdef _LZMA_PROB32
 #define CProb UInt32
 #else
@@ -97,7 +101,7 @@ typedef struct
   Byte *next_out;   /* next output byte should be put there */
   UInt32 avail_out; /* remaining free space at next_out */
 
-  UInt32 totalOut;  /* total output - not always correct when lzmaDecode returns */
+  UInt64 totalOut;  /* total output - not always correct when lzmaDecode returns */
 
   /* saved state */
   Byte previousByte;

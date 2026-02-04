@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2019 Nullsoft and Contributors
+ * Copyright (C) 1999-2020 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -21,6 +21,7 @@
 
 #include "Platform.h"
 #include "growbuf64.h"
+#include "exehead/fileform.h"
 
 #ifndef _WIN32
 #include <cstdio> // for FILE*
@@ -84,9 +85,9 @@ class MMapFile : public IMMap
      * @return Returns 1 on success, 0 on failure.
      */
 #ifdef _WIN32
-    int  setfile(HANDLE hFile, DWORD dwSize);
+    int  setfile(HANDLE hFile, UINT64 dwSize);
 #else
-    int  setfile(int hFile, DWORD dwSize);
+    int  setfile(int hFile, UINT64 dwSize);
 #endif
 
    /**
@@ -189,7 +190,7 @@ class MMapFake : public IMMap
   public:
     MMapFake();
 
-    void set(const char *pMem, size_t iSize);
+    void set(const char *pMem, FIRST_INT_TYPE iSize);
     IGrowBuf64::size_type getsize() const;
     void *get(IGrowBuf64::size_type offset, IGrowBuf64::size_type size) const;
     void *get(IGrowBuf64::size_type offset, IGrowBuf64::size_type *size) const;
@@ -221,10 +222,14 @@ class MMapBuf : public IGrowBuf64, public IMMap
   private: // don't copy instances
     MMapBuf(const MMapBuf&);
     void operator=(const MMapBuf&);
+    size_type cur_limit;
 
   public:
     MMapBuf();
     virtual ~MMapBuf();
+
+    void setlimit(size_type limit);
+		size_type getlimit();
 
     IGrowBuf64::size_type add(const void *data, int len);
     void setro(BOOL bRO);

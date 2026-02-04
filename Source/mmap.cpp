@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2018 Nullsoft and Contributors
+ * Copyright (C) 1999-2020 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -27,6 +27,7 @@
 #  include <unistd.h>
 #endif
 #include "util.h"
+#include "exehead/fileform.h"
 
 // ========
 // MMapFile
@@ -92,9 +93,9 @@ void MMapFile::setro(BOOL bRO)
 }
 
 #ifdef _WIN32
-int MMapFile::setfile(HANDLE hFile, DWORD dwSize)
+int MMapFile::setfile(HANDLE hFile, UINT64 dwSize)
 #else
-int MMapFile::setfile(int hFile, DWORD dwSize)
+int MMapFile::setfile(int hFile, UINT64 dwSize)
 #endif
 {
   clear();
@@ -113,13 +114,15 @@ int MMapFile::setfile(int hFile, DWORD dwSize)
 #endif
     return 0;
 
-  m_iSize = (int) dwSize;
+  m_iSize = dwSize;
 
   if (m_iSize <= 0)
     return 0;
 
 #ifdef _WIN32
-  m_hFileMap = CreateFileMapping(m_hFile, NULL, PAGE_READONLY, 0, dwSize, NULL);
+  DB_OFFSET off;
+  off.quad_part = m_iSize;
+  m_hFileMap = CreateFileMapping(m_hFile, NULL, PAGE_READONLY, off.high_part, off.low_part, NULL);
 
   if (!m_hFileMap)
     return 0;
@@ -352,7 +355,7 @@ MMapFake::MMapFake()
   m_iSize = 0;
 }
 
-void MMapFake::set(const char *pMem, size_t iSize)
+void MMapFake::set(const char *pMem, FIRST_INT_TYPE iSize)
 {
   m_pMem = pMem;
   m_iSize = iSize;
@@ -402,6 +405,16 @@ MMapBuf::~MMapBuf()
   m_fm.release();
 }
 
+void MMapBuf::setlimit(IGrowBuf64::size_type limit)
+{
+  cur_limit = limit;
+}
+
+IGrowBuf64::size_type MMapBuf::getlimit()
+{
+  return cur_limit;
+}
+
 IGrowBuf64::size_type MMapBuf::add(const void *data, int len) 
 { 
   if (len <= 0) return 0;
@@ -432,7 +445,7 @@ void MMapBuf::resize(IGrowBuf64::size_type newlen)
   if (newlen > m_alloc)
   {
     m_alloc = newlen + (16 << 20); // add 16mb to top of mapping
-    if (m_alloc > 0x7fffffffffffffff) // we've hit a signed integer overflow
+    if (m_alloc < 0) // we've hit a signed integer overflow
         m_alloc = 0x7fffffffffffffff;
 
     m_fm.resize(m_alloc);

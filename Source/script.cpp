@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2019 Nullsoft and Contributors
+ * Copyright (C) 1999-2020 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -912,6 +912,31 @@ static HKEY ParseRegRootKey(LineParser &line, int tok)
   return k == -1 ? INVALIDREGROOT : rootkey_tab[k];
 }
 
+int CEXEBuild::add_flag_instruction_entry(int which_token, int opcode, LineParser &line, int offset, int data)
+{
+  entry ent = { opcode, };
+  switch(opcode)
+  {
+    case EW_SETFLAG:
+      ent.offsets[0] = offset;
+      ent.offsets[1] = data;
+      if (display_script) SCRIPT_MSG(_T("%") NPRIs _T(": %") NPRIs _T("\n"), get_commandtoken_name(which_token), line.gettoken_str(1));
+      return add_entry(&ent);
+    case EW_IFFLAG:
+      if (process_jump(line, 1, &ent.offsets[0]) || process_jump(line, 2, &ent.offsets[1])) PRINTHELP()
+      ent.offsets[2]=offset;
+      ent.offsets[3]=data;
+      if (display_script) SCRIPT_MSG(_T("%") NPRIs _T(" ?%") NPRIs _T(":%") NPRIs _T("\n"), get_commandtoken_name(which_token), line.gettoken_str(1), line.gettoken_str(2));
+      return add_entry(&ent);
+    case EW_GETFLAG:
+      if ((ent.offsets[0] = GetUserVarIndex(line, 1)) < 0) PRINTHELP();
+      ent.offsets[1] = offset;
+      if (display_script) SCRIPT_MSG(_T("%") NPRIs _T(": %") NPRIs _T("\n"), get_commandtoken_name(which_token), line.gettoken_str(1));
+      return add_entry(&ent);
+  }
+  return PS_ERROR;
+}
+
 int CEXEBuild::doCommand(int which_token, LineParser &line)
 {
 #ifdef NSIS_CONFIG_PLUGIN_SUPPORT
@@ -1408,10 +1433,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
     }
     return PS_OK;
     case TOK_GETINSTDIRERROR:
-      ent.which = EW_GETFLAG;
-      ent.offsets[0] = GetUserVarIndex(line, 1);
-      ent.offsets[1] = FLAG_OFFSET(instdir_error);
-    return add_entry(&ent);
+      return add_flag_instruction_entry(which_token, EW_GETFLAG, line, FLAG_OFFSET(instdir_error));
 #ifdef NSIS_CONFIG_COMPONENTPAGE
     case TOK_COMPTEXT:
       {
@@ -1682,23 +1704,11 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
     return PS_ERROR;
 #endif
     case TOK_IFSILENT:
-      ent.which=EW_IFFLAG;
-      if (process_jump(line,1,&ent.offsets[0]) ||
-          process_jump(line,2,&ent.offsets[1])) PRINTHELP()
-      ent.offsets[2]=FLAG_OFFSET(silent);
-      ent.offsets[3]=~0;//new value mask - keep flag
-      SCRIPT_MSG(_T("IfSilent ?%") NPRIs _T(":%") NPRIs _T("\n"),line.gettoken_str(1),line.gettoken_str(2));
-    return add_entry(&ent);
+      return add_flag_instruction_entry(which_token, EW_IFFLAG, line, FLAG_OFFSET(silent), ~0); //new value mask - keep flag
     case TOK_SETSILENT:
-    {
-      ent.which=EW_SETFLAG;
-      ent.offsets[0]=FLAG_OFFSET(silent);
-      int k=line.gettoken_enum(1,_T("normal\0silent\0"));
-      if (k<0) PRINTHELP()
-      ent.offsets[1]=add_intstring(k);
-      SCRIPT_MSG(_T("SetSilent: %") NPRIs _T("\n"),line.gettoken_str(1));
-    }
-    return add_entry(&ent);
+      ent.offsets[1] = line.gettoken_enum(1,_T("normal\0silent\0"));
+      if (ent.offsets[1] < 0 ) PRINTHELP()
+      return add_flag_instruction_entry(which_token, EW_SETFLAG, line, FLAG_OFFSET(silent), add_intstring(ent.offsets[1]));
 #else 
     case TOK_SILENTINST:
     case TOK_SILENTUNINST:
@@ -1707,6 +1717,8 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
       ERROR_MSG(_T("Error: %") NPRIs _T(" specified, NSIS_CONFIG_SILENT_SUPPORT not defined.\n"),  line.gettoken_str(0));
     return PS_ERROR;
 #endif //~ NSIS_CONFIG_SILENT_SUPPORT
+    case TOK_IFRTLLANG:
+      return add_flag_instruction_entry(which_token, EW_IFFLAG, line, FLAG_OFFSET(rtl), ~0); //new value mask - keep flag
     case TOK_OUTFILE:
       my_strncpy(build_output_filename,line.gettoken_str(1),COUNTOF(build_output_filename));
       SCRIPT_MSG(_T("OutFile: \"%") NPRIs _T("\"\n"),build_output_filename);
@@ -1756,6 +1768,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
       }
 #endif
       build_external_file = arg;
+      build_datablock.setlimit(build_external_file != OFM_AIO ? (IGrowBuf64::size_type)0x7fffffffffffffff : (IGrowBuf64::size_type)0xffffffff);
       SCRIPT_MSG(_T("OutFileMode: %") NPRIs _T("\n"),str);
     }
     return PS_OK;
@@ -2382,6 +2395,9 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
       }
       return PS_OK;
 
+    case TOK_MANIFEST_APPENDCUSTOMSTRING:
+      if (!manifest::addappendstring(line.gettoken_str(1), line.gettoken_str(2))) PRINTHELP();
+      return PS_OK;
     case TOK_MANIFEST_DPIAWARE:
       switch(line.gettoken_enum(1,_T("none\0notset\0false\0true\0system\0permonitor\0explorer\0")))
       {
@@ -3069,29 +3085,31 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
       if (process_jump(line,1,&ent.offsets[0])) PRINTHELP()
       SCRIPT_MSG(_T("Goto: %") NPRIs _T("\n"),line.gettoken_str(1));
     return add_entry(&ent);
+    case TOK_GETREGVIEW:
+      return add_flag_instruction_entry(which_token, EW_GETFLAG, line, FLAG_OFFSET(alter_reg_view));
     case TOK_SETREGVIEW:
     {
       ent.which=EW_SETFLAG;
       ent.offsets[0]=FLAG_OFFSET(alter_reg_view);
       int k=line.gettoken_enum(1,_T("32\0") _T("64\0default\0lastused\0"));
       if (k == 0) ent.offsets[1]=add_intstring(is_target_64bit() ? KEY_WOW64_32KEY : 0); // 32
-      else if (k == 1) ent.offsets[1]=add_intstring(KEY_WOW64_64KEY); // 64
+      else if (k == 1) ent.offsets[1]=add_intstring(is_target_64bit() ? 0 : KEY_WOW64_64KEY); // 64
       else if (k == 2) ent.offsets[1]=add_intstring(0); // default
       else if (k == 3) ent.offsets[2]=1; // last used
       else PRINTHELP()
       SCRIPT_MSG(_T("SetRegView: %") NPRIs _T("\n"),line.gettoken_str(1));
     }
     return add_entry(&ent);
-    case TOK_SETSHELLVARCONTEXT:
-    {
-      ent.which=EW_SETFLAG;
-      ent.offsets[0]=FLAG_OFFSET(all_user_var);
-      int k=line.gettoken_enum(1,_T("current\0all\0"));
-      if (k<0) PRINTHELP()
-      ent.offsets[1]=add_intstring(k);
-      SCRIPT_MSG(_T("SetShellVarContext: %") NPRIs _T("\n"),line.gettoken_str(1));
-    }
-    return add_entry(&ent);
+    case TOK_IFALTREGVIEW:
+      return add_flag_instruction_entry(which_token, EW_IFFLAG, line, FLAG_OFFSET(alter_reg_view), ~0); //new value mask - keep flag
+    case TOK_GETSHELLVARCONTEXT:
+      return add_flag_instruction_entry(which_token, EW_GETFLAG, line, FLAG_OFFSET(all_user_var));
+    case TOK_SETSHELLVARCONTEXT: 
+      ent.offsets[1] = line.gettoken_enum(1,_T("current\0all\0"));
+      if (ent.offsets[1] < 0 ) PRINTHELP()
+      return add_flag_instruction_entry(which_token, EW_SETFLAG, line, FLAG_OFFSET(all_user_var), add_intstring(ent.offsets[1]));
+    case TOK_IFSHELLVARCONTEXTALL:
+      return add_flag_instruction_entry(which_token, EW_IFFLAG, line, FLAG_OFFSET(all_user_var), ~0); //new value mask - keep flag
     case TOK_RET:
       SCRIPT_MSG(_T("Return\n"));
       ent.which=EW_RET;
@@ -4055,46 +4073,17 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
     }
     return add_entry(&ent);
     case TOK_IFERRORS:
-      ent.which=EW_IFFLAG;
-      if (process_jump(line,1,&ent.offsets[0]) ||
-          process_jump(line,2,&ent.offsets[1])) PRINTHELP()
-      ent.offsets[2]=FLAG_OFFSET(exec_error);
-      ent.offsets[3]=0;//new value mask - clean error
-      SCRIPT_MSG(_T("IfErrors ?%") NPRIs _T(":%") NPRIs _T("\n"),line.gettoken_str(1),line.gettoken_str(2));
-    return add_entry(&ent);
+      return add_flag_instruction_entry(which_token, EW_IFFLAG, line, FLAG_OFFSET(exec_error), 0); //new value mask - clean error
     case TOK_IFABORT:
-      ent.which=EW_IFFLAG;
-      if (process_jump(line,1,&ent.offsets[0]) ||
-          process_jump(line,2,&ent.offsets[1])) PRINTHELP()
-      ent.offsets[2]=FLAG_OFFSET(abort);
-      ent.offsets[3]=~0;//new value mask - keep flag
-      SCRIPT_MSG(_T("IfAbort ?%") NPRIs _T(":%") NPRIs _T("\n"),line.gettoken_str(1),line.gettoken_str(2));
-    return add_entry(&ent);
+      return add_flag_instruction_entry(which_token, EW_IFFLAG, line, FLAG_OFFSET(abort), ~0); //new value mask - keep flag
     case TOK_CLEARERRORS:
-      ent.which=EW_SETFLAG;
-      ent.offsets[0]=FLAG_OFFSET(exec_error);
-      ent.offsets[1]=add_intstring(0);
-      SCRIPT_MSG(_T("ClearErrors\n"));
-    return add_entry(&ent);
+      return add_flag_instruction_entry(which_token, EW_SETFLAG, line, FLAG_OFFSET(exec_error), add_intstring(0));
     case TOK_SETERRORS:
-      ent.which=EW_SETFLAG;
-      ent.offsets[0]=FLAG_OFFSET(exec_error);
-      ent.offsets[1]=add_intstring(1);
-      SCRIPT_MSG(_T("SetErrors\n"));
-    return add_entry(&ent);
+      return add_flag_instruction_entry(which_token, EW_SETFLAG, line, FLAG_OFFSET(exec_error), add_intstring(1));
     case TOK_SETERRORLEVEL:
-      ent.which=EW_SETFLAG;
-      ent.offsets[0]=FLAG_OFFSET(errlvl);
-      ent.offsets[1]=add_string(line.gettoken_str(1));
-      SCRIPT_MSG(_T("SetErrorLevel: %") NPRIs _T("\n"),line.gettoken_str(1));
-    return add_entry(&ent);
+      return add_flag_instruction_entry(which_token, EW_SETFLAG, line, FLAG_OFFSET(errlvl), add_string(line.gettoken_str(1)));
     case TOK_GETERRORLEVEL:
-      ent.which=EW_GETFLAG;
-      ent.offsets[0]=GetUserVarIndex(line, 1);
-      ent.offsets[1]=FLAG_OFFSET(errlvl);
-      if (line.gettoken_str(1)[0] && ent.offsets[0]<0) PRINTHELP()
-      SCRIPT_MSG(_T("GetErrorLevel: %") NPRIs _T("\n"),line.gettoken_str(1));
-    return add_entry(&ent);
+      return add_flag_instruction_entry(which_token, EW_GETFLAG, line, FLAG_OFFSET(errlvl));
 #ifdef NSIS_SUPPORT_STROPTS
     case TOK_STRLEN:
       ent.which=EW_STRLEN;
@@ -4318,6 +4307,12 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
           line.gettoken_str(2+a),line.gettoken_str(1+a),a?_T("sfn"):_T("lfn"));
       }
     return add_entry(&ent);
+    case TOK_GETKNOWNFOLDERPATH:
+      ent.which=EW_GETOSINFO;
+      ent.offsets[0]=0; // Operation
+      ent.offsets[1]=GetUserVarIndex(line, 1);
+      ent.offsets[2]=add_string(line.gettoken_str(2));
+    return add_entry(&ent);
     case TOK_SEARCHPATH:
       ent.which=EW_SEARCHPATH;
       ent.offsets[0]=GetUserVarIndex(line, 1);
@@ -4329,6 +4324,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
     case TOK_SEARCHPATH:
     case TOK_GETTEMPFILENAME:
     case TOK_GETFULLPATHNAME:
+    case TOK_GETKNOWNFOLDERPATH:
       ERROR_MSG(_T("Error: %") NPRIs _T(" specified, NSIS_SUPPORT_FNUTIL not defined.\n"),  line.gettoken_str(0));
       return PS_ERROR;
 #endif //~ NSIS_SUPPORT_FNUTIL
@@ -4443,11 +4439,15 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
         int a=1, iskeyop;
         if ((iskeyop = which_token == TOK_DELETEREGKEY))
         {
-          TCHAR *s=line.gettoken_str(a);
-          if (s[0] == _T('/'))
+          for (;; ++a)
           {
-            if (_tcsicmp(s,_T("/ifempty"))) PRINTHELP()
-            a++, ent.offsets[4]|=(DELREGKEY_ONLYIFNOSUBKEYS<<DELREGKEYFLAGSSHIFT);
+            switch(line.gettoken_enum(a,_T("/ifempty\0/ifnosubkeys\0/ifnovalues\0")))
+            {
+            case 0: ent.offsets[4]|=((DELREGKEY_ONLYIFNOSUBKEYS|DELREGKEY_ONLYIFNOVALUES)<<DELREGKEYFLAGSSHIFT); continue;
+            case 1: ent.offsets[4]|=((DELREGKEY_ONLYIFNOSUBKEYS                         )<<DELREGKEYFLAGSSHIFT); continue;
+            case 2: ent.offsets[4]|=((                          DELREGKEY_ONLYIFNOVALUES)<<DELREGKEYFLAGSSHIFT); continue;
+            }
+            break;
           }
           if (line.gettoken_str(a+2)[0]) PRINTHELP()
         }
@@ -4861,28 +4861,17 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
       ret = add_entry_direct(EW_QUIT);
       if (ret != PS_OK) return ret;
 
-      SCRIPT_MSG(_T("Reboot! (WOW)\n"));
+      SCRIPT_MSG(_T("Reboot!\n"));
 
       DefineInnerLangString(NLF_INST_CORRUPTED);
     }
     return PS_OK;
     case TOK_IFREBOOTFLAG:
-      ent.which=EW_IFFLAG;
-      if (process_jump(line,1,&ent.offsets[0]) ||
-          process_jump(line,2,&ent.offsets[1])) PRINTHELP()
-      ent.offsets[2]=FLAG_OFFSET(exec_reboot);
-      ent.offsets[3]=~0;//new value mask - keep flag
-      SCRIPT_MSG(_T("IfRebootFlag ?%") NPRIs _T(":%") NPRIs _T("\n"),line.gettoken_str(1),line.gettoken_str(2));
-    return add_entry(&ent);
+      return add_flag_instruction_entry(which_token, EW_IFFLAG, line, FLAG_OFFSET(exec_reboot), ~0); //new value mask - keep flag
     case TOK_SETREBOOTFLAG:
-    {
-      ent.which=EW_SETFLAG;
-      ent.offsets[0]=FLAG_OFFSET(exec_reboot);
-      int k=line.gettoken_enum(1,_T("false\0true\0"));
-      if (k < 0) PRINTHELP()
-      ent.offsets[1]=add_intstring(k);
-    }
-    return add_entry(&ent);
+      ent.offsets[1] = line.gettoken_enum(1,_T("false\0true\0"));
+      if (ent.offsets[1] < 0) PRINTHELP()
+      return add_flag_instruction_entry(which_token, EW_SETFLAG, line, FLAG_OFFSET(exec_reboot), add_intstring(ent.offsets[1]));
 #else
     case TOK_REBOOT:
     case TOK_IFREBOOTFLAG:
@@ -4917,7 +4906,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
       ent.offsets[2]=SECTION_FIELD_SET(name_ptr);
       ent.offsets[4]=add_string(line.gettoken_str(2));
       if (!IsIntOrUserVar(line,1)) PRINTHELP()
-      SCRIPT_MSG(_T("SectionSetText: %") NPRIs _T("->%") NPRIs _T("\n"),line.gettoken_str(1),line.gettoken_str(2));
+      SCRIPT_MSG(_T("SectionSetText: %") NPRIs _T("=%") NPRIs _T("\n"),line.gettoken_str(1),line.gettoken_str(2));
     return add_entry(&ent);
     case TOK_SECTIONGETTEXT:
       ent.which=EW_SECTIONSET;
@@ -4928,14 +4917,17 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
       SCRIPT_MSG(_T("SectionGetText: %") NPRIs _T("->%") NPRIs _T("\n"),line.gettoken_str(1),line.gettoken_str(2));
     return add_entry(&ent);
     case TOK_SECTIONSETFLAGS:
+    {
+      int num, conv;
       ent.which=EW_SECTIONSET;
       ent.offsets[0]=add_string(line.gettoken_str(1));
-      ent.offsets[1]=add_string(line.gettoken_str(2));
+      ent.offsets[1]=(num=line.gettoken_intx(2,&conv), conv) ? add_intstring(num) : add_string(line.gettoken_str(2));
       ent.offsets[2]=SECTION_FIELD_SET(flags);
       ent.offsets[3]=1;
-      if (!IsIntOrUserVar(line,1) || !IsIntOrUserVar(line,2)) PRINTHELP()
-      SCRIPT_MSG(_T("SectionSetFlags: %") NPRIs _T("->%") NPRIs _T("\n"),line.gettoken_str(1),line.gettoken_str(2));
-    return add_entry(&ent);
+      if (!IsIntOrUserVar(line,1) || (!conv && !IsIntOrUserVar(line,2))) PRINTHELP()
+      SCRIPT_MSG(_T("SectionSetFlags: %") NPRIs _T("=%") NPRIs _T("\n"),line.gettoken_str(1),line.gettoken_str(2));
+      return add_entry(&ent);
+    }
     case TOK_SECTIONGETFLAGS:
       ent.which=EW_SECTIONSET;
       ent.offsets[0]=add_string(line.gettoken_str(1));
@@ -4949,7 +4941,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
       ent.offsets[0]=add_string(line.gettoken_str(1));
       ent.offsets[1]=add_string(line.gettoken_str(2));
       ent.offsets[2]=1;
-      SCRIPT_MSG(_T("InstTypeSetText: %") NPRIs _T("->%") NPRIs _T("\n"),line.gettoken_str(1),line.gettoken_str(2));
+      SCRIPT_MSG(_T("InstTypeSetText: %") NPRIs _T("=%") NPRIs _T("\n"),line.gettoken_str(1),line.gettoken_str(2));
     return add_entry(&ent);
     case TOK_INSTTYPEGETTEXT:
       ent.which=EW_INSTTYPESET;
@@ -4960,12 +4952,16 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
       SCRIPT_MSG(_T("InstTypeGetText: %") NPRIs _T("->%") NPRIs _T("\n"),line.gettoken_str(1),line.gettoken_str(2));
     return add_entry(&ent);
     case TOK_SECTIONSETINSTTYPES:
+    {
+      int num, conv;
       ent.which=EW_SECTIONSET;
       ent.offsets[0]=add_string(line.gettoken_str(1));
-      ent.offsets[1]=add_string(line.gettoken_str(2));
+      ent.offsets[1]=(num=line.gettoken_intx(2,&conv), conv) ? add_intstring(num) : add_string(line.gettoken_str(2));
       ent.offsets[2]=SECTION_FIELD_SET(install_types);
-      SCRIPT_MSG(_T("SectionSetInstTypes: %") NPRIs _T("->%") NPRIs _T("\n"),line.gettoken_str(1),line.gettoken_str(2));
-    return add_entry(&ent);
+      if (!IsIntOrUserVar(line,1) || (!conv && !IsIntOrUserVar(line,2))) PRINTHELP()
+      SCRIPT_MSG(_T("SectionSetInstTypes: %") NPRIs _T("=%") NPRIs _T("\n"),line.gettoken_str(1),line.gettoken_str(2));
+      return add_entry(&ent);
+    }
     case TOK_SECTIONGETINSTTYPES:
       ent.which=EW_SECTIONSET;
       ent.offsets[0]=add_string(line.gettoken_str(1));
@@ -4979,7 +4975,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
       ent.offsets[0]=add_string(line.gettoken_str(1));
       ent.offsets[1]=add_string(line.gettoken_str(2));
       ent.offsets[2]=SECTION_FIELD_SET(size_kb);
-      SCRIPT_MSG(_T("SectionSetSize: %") NPRIs _T("->%") NPRIs _T("\n"),line.gettoken_str(1),line.gettoken_str(2));
+      SCRIPT_MSG(_T("SectionSetSize: %") NPRIs _T("=%") NPRIs _T("\n"),line.gettoken_str(1),line.gettoken_str(2));
     return add_entry(&ent);
     case TOK_SECTIONGETSIZE:
       ent.which=EW_SECTIONSET;
@@ -5027,15 +5023,15 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
       ent.which=EW_LOADANDSETIMAGE;
       for (int i = 1; i < line.getnumtokens(); i++)
         if (!_tcsnicmp(line.gettoken_str(i),_T("/IMGID="),7)) {
-          ent.offsets[1]=_ttoi(line.gettoken_str(i)+7);
-          SCRIPT_MSG(_T("/IMGID=%d "),ent.offsets[1]);
+          ent.offsets[2]=_ttoi(line.gettoken_str(i)+7);
+          SCRIPT_MSG(_T("/IMGID=%d "),ent.offsets[2]);
         }
         else if (!_tcsicmp(line.gettoken_str(i),_T("/RESIZETOFIT"))) {
-          ent.offsets[2]=LASIF_FITCTLW|LASIF_FITCTLH;
+          ent.offsets[3]=LASIF_FITCTLW|LASIF_FITCTLH;
           SCRIPT_MSG(_T("/RESIZETOFIT "));
         }
-        else if (!ent.offsets[0]) {
-          ent.offsets[0]=add_string(line.gettoken_str(i));
+        else if (!ent.offsets[1]) {
+          ent.offsets[1]=add_string(line.gettoken_str(i));
           SCRIPT_MSG(_T("\"%") NPRIs _T("\" "), line.gettoken_str(i));
         }
         else {
@@ -5043,23 +5039,23 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
           PRINTHELP();
         }
       SCRIPT_MSG(_T("\n"));
-      if (!ent.offsets[1])
+      if (!ent.offsets[2])
       {
-        ent.offsets[1]=branding_image_id;
+        ent.offsets[2]=branding_image_id;
         if (!branding_image_found) {
           ERROR_MSG(_T("\nError: no branding image found in chosen UI!\n"));
           return PS_ERROR;
         }
       }
-      ent.offsets[2]|=LASIF_LR_LOADFROMFILE|LASIF_STRID;
+      ent.offsets[0]=-1; // Outvar
+      ent.offsets[3]|=LASIF_LR_LOADFROMFILE|LASIF_STRID;
     }
     return add_entry(&ent);
     case TOK_LOADANDSETIMAGE:
     {
-      SCRIPT_MSG(_T("LoadAndSetImage: "));
       ent.which=EW_LOADANDSETIMAGE;
       int tidx = 1, conv = 1, fail = 0;
-      unsigned int flags = LASIF_HWND;
+      unsigned int flags = LASIF_HWND, lrflagsin;
       for (; tidx < line.getnumtokens(); tidx++)
       {
         if (!_tcsicmp(line.gettoken_str(tidx),_T("/EXERESOURCE"))) flags |= LASIF_EXERES;
@@ -5070,12 +5066,16 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
         else if (!_tcsicmp(line.gettoken_str(tidx),_T("/GETDLGITEM"))) flags &= ~LASIF_HWND; // Reuses TOK_SETBRANDINGIMAGE functionality
         else { if (line.gettoken_str(tidx)[0] == '/') ++fail; break; }
       }
-      ent.offsets[1]=(flags & LASIF_HWND) ? add_string(line.gettoken_str(tidx+0)) : line.gettoken_int(tidx+0, &conv); fail += !conv; // HWND/CtrlId
-      flags |= (line.gettoken_int(tidx+1, &conv) & LASIM_IMAGE); fail += !conv;
-      flags |= (line.gettoken_int(tidx+2, &conv) & LASIM_LR); fail += !conv;
-      ent.offsets[0]=(flags & LASIF_STRID) ? add_string(line.gettoken_str(tidx+3)) : line.gettoken_int(tidx+3, &conv); fail += !conv; // Image path/resid
-      ent.offsets[2]=flags;
-      SCRIPT_MSG(_T("%") NPRIs _T(" %#x \"%") NPRIs _T("\" \n"), line.gettoken_str(tidx+0), flags, line.gettoken_str(tidx+3));
+      ent.offsets[2] = (flags & LASIF_HWND) ? add_string(line.gettoken_str(tidx+0)) : line.gettoken_int(tidx+0, &conv); fail |= !conv; // HWND/CtrlId
+      flags |= (line.gettoken_int(tidx+1, &conv) & LASIM_IMAGE); fail |= !conv; // IMAGE_*
+      flags |= ((lrflagsin = line.gettoken_intx(tidx+2, &conv)) & LASIM_LR); fail |= !conv; // LR_*
+      ent.offsets[1] = (flags & LASIF_STRID) ? add_string(line.gettoken_str(tidx+3)) : line.gettoken_int(tidx+3, &conv); fail |= !conv; // Image path/resid
+      ent.offsets[3] = flags; // Packed flags, IMAGE_* and LR_*
+      ent.offsets[0] = GetUserVarIndex(line, tidx+4); // Outvar
+      SCRIPT_MSG(_T("LoadAndSetImage %") NPRIs _T(" %#x \"%") NPRIs _T("\""), line.gettoken_str(tidx+0), flags, line.gettoken_str(tidx+3));
+      if (ent.offsets[0] >= 0) SCRIPT_MSG(_T(" ->%") NPRIs _T(""), line.gettoken_str(tidx+4));
+      SCRIPT_MSG(_T("\n"));
+      if ((lrflagsin & LASIM_LR) != lrflagsin) warning_fl(DW_PARSE_NUMBEROUTOFSPEC, _T("Out of spec: \"%") NPRIs _T("\""), line.gettoken_str(tidx+2));
       if (fail) PRINTHELP();
     }
     return add_entry(&ent);
@@ -5084,7 +5084,7 @@ int CEXEBuild::doCommand(int which_token, LineParser &line)
     case TOK_LOADANDSETIMAGE:
       ERROR_MSG(_T("Error: %") NPRIs _T(" specified, NSIS_CONFIG_ENHANCEDUI_SUPPORT not defined.\n"),line.gettoken_str(0));
       return PS_ERROR;
-#endif //~ NSIS_SUPPORT_CREATEFONT
+#endif //~ NSIS_CONFIG_ENHANCEDUI_SUPPORT
     case TOK_DEFVAR:
     {
       int a=1;
@@ -5517,7 +5517,7 @@ int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, con
   const TCHAR *newfn = newfn_s.c_str();
   const TCHAR *filename = file.c_str();
   MMapFile mmap;
-  DWORD len;
+  DB_OFFSET len;
 
 #ifdef _WIN32
   HANDLE hFile = CreateFile(
@@ -5536,8 +5536,11 @@ int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, con
   }
   MANAGE_WITH(hFile, CloseHandle);
 
-  len = GetFileSize(hFile, NULL);
-  if (len && !mmap.setfile(hFile, len))
+  DWORD high, ret = 0;
+  len.low_part = GetFileSize(hFile, &high);
+  if (INVALID_FILE_SIZE == len.low_part || GetLastError()) ret++;
+  len.high_part = high;
+  if (!mmap.setfile(hFile, len.quad_part) && ret)
   {
     ERROR_MSG(_T("%") NPRIs _T("File: failed creating mmap of \"%") NPRIs _T("\"\n"),which_token_str,newfn);
     return PS_ERROR;
@@ -5556,8 +5559,8 @@ int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, con
     ERROR_MSG(_T("%") NPRIs _T("File: failed stating file \"%") NPRIs _T("\"\n"),which_token_str,newfn);
     return PS_ERROR;
   }
-  len = (DWORD) s.st_size;
-  if (len && !mmap.setfile(fd, len))
+  len.quad_part = s.st_size;
+  if (len.quad_part && !mmap.setfile(fd, len.quad_part))
   {
     ERROR_MSG(_T("%") NPRIs _T("File: failed creating mmap of \"%") NPRIs _T("\"\n"),which_token_str,newfn);
     return PS_ERROR;
@@ -5565,7 +5568,7 @@ int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, con
 #endif // ~_WIN32
 
   if (generatecode&1)
-    section_add_size_kb((len+1023)/1024);
+    section_add_size_kb((int)((len.quad_part+1023)/1024));
   if (name_override) SCRIPT_MSG(_T("%") NPRIs _T("File: \"%") NPRIs _T("\"->\"%") NPRIs _T("\""),which_token_str,filename,name_override);
   else SCRIPT_MSG(_T("%") NPRIs _T("File: \"%") NPRIs _T("\""),which_token_str,filename);
   if (!build_compress_whole)
@@ -5624,30 +5627,25 @@ int CEXEBuild::add_file(const tstring& dir, const tstring& file, int attrib, con
     *data_handle = db_offset;
 
   {
-    DWORD s=truncate_cast(DWORD, (UINT64)(getcurdbsize()-last_build_datablock_used));
-    if (s) s-=4;
-    if (s != len)
-      SCRIPT_MSG(_T(" %d/%d bytes\n"),s,len);
-    else
-      SCRIPT_MSG(_T(" %d bytes\n"),len);
-
-#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-    if (build_external_file != OFM_AIO)
+    IGrowBuf64::size_type s=getcurdbsize()-last_build_datablock_used;
+    if (s) s-=FIRST_INT_SIZEOF;
+    if (s != len.quad_part)
     {
-      if (getcurdbsize() > IGrowBuf64::getlimit())
-      {
-        ERROR_MSG(_T("%") NPRIs _T("File: failed to add file, datablock bigger than external file output limit (8EB).\n"),which_token_str);
-        return PS_ERROR;
-      }
-	  }
+      FriendlySize us(len.quad_part, GFSF_BYTESIFPOSSIBLE); // uncompressed installer size
+      FriendlySize cs(s, GFSF_BYTESIFPOSSIBLE | (us.UInt()==(len.quad_part <= 0xffffffff ? len.low_part : 0) ? GFSF_HIDEBYTESCALE : 0)); // compressed installer size
+      SCRIPT_MSG(_T(" %u%") NPRIs _T(" / %u%") NPRIs _T("\n"),
+        cs.UInt(),(!_tcsicmp(cs.Scale(),us.Scale())?_T(""):cs.Scale()),us.UInt(),us.Scale());
+    }
     else
-#endif//NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
     {
-      if (getcurdbsize() >= 0xffffffff)
-      {
-        ERROR_MSG(_T("%") NPRIs _T("File: failed to add file, exehead datablock bigger than file output limit (4GB).\n"),which_token_str);
-        return PS_ERROR;
-      }
+      FriendlySize us(len.quad_part, GFSF_BYTESIFPOSSIBLE); // uncompressed installer size
+      SCRIPT_MSG(_T(" %u%") NPRIs _T("\n"),us.UInt(),us.Scale());
+    }
+    if (getcurdbsize() > getcurdblimit())
+    {
+      FriendlySize ls(getcurdblimit(), GFSF_BYTESIFPOSSIBLE);
+      ERROR_MSG(_T("%") NPRIs _T("File: failed to add file, datablock bigger than file output limit (%u%") NPRIs _T(").\n"),which_token_str,ls.UInt(),ls.Scale());
+      return PS_ERROR;
     }
   }
 

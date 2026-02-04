@@ -3,7 +3,7 @@
  * 
  * This file is a part of NSIS.
  * 
- * Copyright (C) 1999-2019 Nullsoft and Contributors
+ * Copyright (C) 1999-2020 Nullsoft and Contributors
  * 
  * Licensed under the zlib/libpng license (the "License");
  * you may not use this file except in compliance with the License.
@@ -19,7 +19,6 @@
 #include "config.h"
 #include "../Platform.h"
 #include "../crc32.h"
-#include "../xxhash.h"
 
 #ifndef _FILEFORM_H_
 #define _FILEFORM_H_
@@ -38,12 +37,33 @@
 //     language tables (language id, dialog offset, language strings)
 //     colors (struct color)
 // data block (compressed files and uninstaller data)
-// CRC (optional - 4 bytes)
+// CRC (optional - 4 bytes x2)
 //
 // headers + datablock is at least 512 bytes if CRC enabled
 
 
 #define MAX_ENTRY_OFFSETS 8
+
+#ifdef NSIS_CONFIG_LARGE_FILE_SUPPORT
+#  define FIRST_INT_TYPE INT64 // must be a signed type for error handling to work properly
+#  ifdef _MSC_VER // old mingw32 doesn't have i64 support, and a typecast doesn't work either
+#    define FIRST_INT_MAXDATA 0x7ffffffffffffff7i64 // LLONG_MAX - sizeof(INT64)
+#    define FIRST_INT_FLAG    0x8000000000000000i64
+#    define FIRST_INT_MASK    0x7fffffffffffffffi64
+#  else
+#    define FIRST_INT_MAXDATA 0x7ffffffffffffff7LL // LLONG_MAX - sizeof(INT64)
+#    define FIRST_INT_FLAG    0x8000000000000000LL
+#    define FIRST_INT_MASK    0x7fffffffffffffffLL
+#  endif
+#  define FIRST_INT_FIX_ENDIAN FIX_ENDIAN_INT64
+#else
+#  define FIRST_INT_TYPE INT32 // must be a signed type for error handling to work properly
+#  define FIRST_INT_MAXDATA 0x7ffffffb // INT_MAX - sizeof(INT32)
+#  define FIRST_INT_FLAG    0x80000000
+#  define FIRST_INT_MASK    0x7fffffff
+#  define FIRST_INT_FIX_ENDIAN FIX_ENDIAN_INT32
+#endif
+#define FIRST_INT_SIZEOF ((FIRST_INT_TYPE)sizeof(FIRST_INT_TYPE))
 
 // if you want people to not be able to decompile your installers as easily,
 // reorder the lines following EW_INVALID_OPCODE randomly.
@@ -118,7 +138,7 @@ enum
 #ifdef NSIS_CONFIG_ENHANCEDUI_SUPPORT
   EW_GETDLGITEM,        // GetDlgItem:        3: [outputvar, dialog, item_id]
   EW_SETCTLCOLORS,      // SerCtlColors:      3: [hwnd, pointer to struct colors]
-  EW_LOADANDSETIMAGE,   // SetBrandingImage/LoadAndSetImage: 3: [imgid ctl flags]
+  EW_LOADANDSETIMAGE,   // SetBrandingImage/LoadAndSetImage: 5: [ctrl imagetype lrflags imageid [output]]
   EW_CREATEFONT,        // CreateFont:        5: [handle output, face name, height, weight, flags]
   EW_SHOWWINDOW,        // ShowWindow:        2: [hwnd, show state]
 #endif
@@ -199,9 +219,8 @@ enum
                         // InstTypeGetFlags:  3: [idx, 1, output]
 #endif
 
-  // instructions not actually implemented in exehead, but used in compiler.
-  EW_GETLABELADDR,      // both of these get converted to EW_ASSIGNVAR
-  EW_GETFUNCTIONADDR,
+  EW_GETOSINFO,         // 1+ [operation, ...]
+  EW_RESERVEDOPCODE,    // Free slot, feel free to use it for something
 
 #ifdef NSIS_LOCKWINDOW_SUPPORT
   EW_LOCKWINDOW,
@@ -213,15 +232,15 @@ enum
   EW_FGETWS,            // FileReadUTF16LE: 4 [handle, output, maxlen, ?getchar:gets]
 #endif//NSIS_SUPPORT_FILEFUNCTIONS
 #endif
+
+  // Opcodes listed here are not actually used in exehead. No exehead opcodes should be present after these!
+  EW_GETLABELADDR,      // --> EW_ASSIGNVAR
+  EW_GETFUNCTIONADDR,   // --> EW_ASSIGNVAR
 };
 
 #pragma pack(push, 1) // fileform.cpp assumes no padding/alignment
 
-#ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-#  define FH_FLAGS_MASK 255
-#else
-#  define FH_FLAGS_MASK 31
-#endif
+#define FH_FLAGS_MASK 511
 #define FH_FLAGS_UNINSTALL 1
 #ifdef NSIS_CONFIG_SILENT_SUPPORT
 #  define FH_FLAGS_SILENT 2
@@ -231,10 +250,13 @@ enum
 #  define FH_FLAGS_FORCE_CRC 8
 #endif
 #define FH_FLAGS_LONG_DB_OFFSET 16
+#ifdef NSIS_CONFIG_LARGE_FILE_SOURCE
+#  define FH_FLAGS_LARGE_FILE_SOURCE 32
+#endif
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
-#  define FH_FLAGS_EXTERNAL_FILE_SUPPORT 32
-#  define FH_FLAGS_HAS_EXTERNAL_FILE 64
-#  define FH_FLAGS_IS_STUB_INSTALLER 128
+#  define FH_FLAGS_EXTERNAL_FILE_SUPPORT 64
+#  define FH_FLAGS_HAS_EXTERNAL_FILE 128
+#  define FH_FLAGS_IS_STUB_INSTALLER 256
 #endif
 
 #define FH_SIG 0xDEADBEEF
@@ -570,8 +592,10 @@ typedef struct {
 #define HKLMANY MAKEREGROOTVIEW(HKEY_LOCAL_MACHINE, REGROOTVIEW32|REGROOTVIEW64)
 #define DELREG_VALUE 0 // TOK_DELETEREGVALUE
 #define DELREG_KEY 1 // TOK_DELETEREGKEY
-#define DELREGKEY_ONLYIFNOSUBKEYS 1 // Shifted and stored as 2 in the binary for compatibility with <= 3.1
-#define DELREGKEYFLAGSSHIFT 1 // parm4 is shifted so exehead can remove the DELREG_KEY bit
+#define DELREGKEY_ONLYIFNOSUBKEYS 0x01 // Note: Shifted (stored as 2 in the binary) for compatibility with <= v3.1
+#define DELREGKEY_ONLYIFNOVALUES  0x02
+//      DELREGKEY_SAMVIEWMASK     REGROOTVIEWTOSAMVIEW(REGROOTVIEW32|REGROOTVIEW64) // Reserved for KEY_WOW64_xxKEY, cannot be used as flags!
+#define DELREGKEYFLAGSSHIFT 1 // exehead removes the DELREG_KEY bit in parm4 by shifting. After shifting the bits are DELREGKEY_*.
 
 
 #ifdef NSIS_SUPPORT_CREATESHORTCUT
@@ -630,7 +654,7 @@ int NSISCALL isheader(firstheader *h); // returns 0 on not header, length_of_dat
 // (or m_uninstheader)
 const TCHAR * NSISCALL loadHeaders(int cl_flags);
 
-int NSISCALL _dodecomp(int exehead_only, INT64 offset, HANDLE hFileOut, unsigned char *outbuf, int outbuflen, crc32_t ex_crc);
+FIRST_INT_TYPE NSISCALL _dodecomp(int exehead_only, INT64 offset, HANDLE hFileOut, unsigned char *outbuf, int outbuflen, crc32_t ex_crc);
 
 enum {
   DATALOC_DATABLOCK = 0,
@@ -666,10 +690,6 @@ extern int g_is_uninstaller;
 #ifdef NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 extern int g_has_external_file;
 extern int g_is_stub_installer;
-#ifdef NSIS_CONFIG_CRC_SUPPORT
-extern XXH32_hash_t g_hash;
-extern int g_do_hash;
-#endif //NSIS_CONFIG_CRC_SUPPORT
 #endif //NSIS_CONFIG_EXTERNAL_FILE_SUPPORT
 
 #define g_pages ( (page*) g_blocks[NB_PAGES].offset )
