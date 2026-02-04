@@ -132,9 +132,6 @@ CEXEBuild::CEXEBuild(signed char pponly) :
 #endif
 
   m_target_type=TARGET_X86ANSI;
-#ifdef _WIN32
-  if (sizeof(void*) > 4) m_target_type = TARGET_AMD64; // BUGBUG: There is no instruction to select it so we force
-#endif
   build_unicode=TARGET_X86ANSI != m_target_type;
   build_lockedunicodetarget=false;
 
