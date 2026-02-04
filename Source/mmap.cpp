@@ -1,0 +1,509 @@
+/*
+ * mmap.cpp
+ * 
+ * This file is a part of NSIS.
+ * 
+ * Copyright (C) 1999-2014 Nullsoft and Contributors
+ * 
+ * Licensed under the zlib/libpng license (the "License");
+ * you may not use this file except in compliance with the License.
+ * 
+ * Licence details can be found in the file COPYING.
+ * 
+ * This software is provided 'as-is', without any express or implied
+ * warranty.
+ */
+
+#include "mmap.h"
+#include <cstdio> // for f*
+#include <cassert> // for assert
+#include "tchar.h"
+#include <limits.h>
+#ifndef _WIN32
+#  include <sys/types.h> // for freebsd
+#  include <sys/mman.h>
+#  include <sys/stat.h>
+#  include <fcntl.h>
+#  include <unistd.h>
+#endif
+#include "util.h"
+
+// ========
+// MMapFile
+// ========
+
+int MMapFile::m_iAllocationGranularity = 0;
+
+MMapFile::MMapFile()
+{
+#ifdef _WIN32
+  m_hFile = INVALID_HANDLE_VALUE;
+  m_hFileMap = NULL;
+#else
+  m_hFile = NULL;
+  m_hFileDesc = -1;
+#endif
+
+  m_pView = NULL;
+  m_iSize = 0;
+  m_bReadOnly = FALSE;
+  m_bTempHandle = FALSE;
+
+  if (!m_iAllocationGranularity)
+  {
+#ifdef _WIN32
+    SYSTEM_INFO si;
+    GetSystemInfo(&si);
+    m_iAllocationGranularity = (int) si.dwAllocationGranularity;
+#else
+    m_iAllocationGranularity = getpagesize();
+#endif
+  }
+}
+
+MMapFile::~MMapFile()
+{
+  clear();
+}
+
+void MMapFile::clear()
+{
+  release();
+
+#ifdef _WIN32
+  if (m_hFileMap)
+    CloseHandle(m_hFileMap);
+  if (m_bTempHandle && m_hFile != INVALID_HANDLE_VALUE)
+    CloseHandle(m_hFile);
+
+  m_hFile = INVALID_HANDLE_VALUE;
+  m_hFileMap = 0;
+#else
+  if (m_bTempHandle && m_hFile)
+    fclose(m_hFile);
+
+  m_hFile = NULL;
+#endif
+}
+
+void MMapFile::setro(BOOL bRO)
+{
+  m_bReadOnly = bRO;
+}
+
+#ifdef _WIN32
+int MMapFile::setfile(HANDLE hFile, DWORD dwSize)
+#else
+int MMapFile::setfile(int hFile, DWORD dwSize)
+#endif
+{
+  clear();
+
+#ifdef _WIN32
+  m_hFile = hFile;
+#else
+  m_hFileDesc = hFile;
+#endif
+  m_bTempHandle = FALSE;
+
+#ifdef _WIN32
+  if (m_hFile == INVALID_HANDLE_VALUE)
+#else
+  if (m_hFileDesc == -1)
+#endif
+    return 0;
+
+  m_iSize = (int) dwSize;
+
+  if (m_iSize <= 0)
+    return 0;
+
+#ifdef _WIN32
+  m_hFileMap = CreateFileMapping(m_hFile, NULL, PAGE_READONLY, (DWORD)(m_iSize>>32), (DWORD)m_iSize, NULL);
+
+  if (!m_hFileMap)
+    return 0;
+#endif
+
+  m_bReadOnly = TRUE;
+
+  return 1;
+}
+
+void MMapFile::resize(size_t newsize)
+{
+  release();
+
+  if (newsize > m_iSize)
+  {
+#ifdef _WIN32
+    if (m_hFileMap)
+      CloseHandle(m_hFileMap);
+
+    m_hFileMap = 0;
+#endif
+
+    m_iSize = newsize;
+
+#ifdef _WIN32
+    if (m_hFile == INVALID_HANDLE_VALUE)
+    {
+      TCHAR buf[MAX_PATH], buf2[MAX_PATH];
+
+      GetTempPath(MAX_PATH, buf);
+      GetTempFileName(buf, _T("nsd"), 0, buf2);
+
+      m_hFile = CreateFile(
+        buf2,
+        GENERIC_READ | GENERIC_WRITE,
+        0,
+        NULL,
+        CREATE_ALWAYS,
+        FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE | FILE_FLAG_SEQUENTIAL_SCAN,
+        NULL
+      );
+
+      m_bTempHandle = TRUE;
+    }
+
+    if (m_hFile != INVALID_HANDLE_VALUE)
+    {
+      m_hFileMap = CreateFileMapping(
+        m_hFile,
+        NULL,
+        m_bReadOnly ? PAGE_READONLY : PAGE_READWRITE,
+        (DWORD)(m_iSize>>32),
+        (DWORD)m_iSize,
+        NULL
+      );
+    }
+#else
+    if (m_hFile == NULL)
+    {
+      m_hFile = tmpfile();
+      if (m_hFile != NULL)
+      {
+        m_hFileDesc = fileno(m_hFile);
+        m_bTempHandle = TRUE;
+      }
+    }
+
+    // resize
+    if (m_hFileDesc != -1)
+    {
+      unsigned char c = 0;
+
+      if (lseek(m_hFileDesc, m_iSize, SEEK_SET) != (off_t)-1)
+      {
+        if (read(m_hFileDesc, &c, 1) != -1)
+        {
+          if (lseek(m_hFileDesc, m_iSize, SEEK_SET) != (off_t)-1)
+          {
+            if (write(m_hFileDesc, &c, 1) != -1)
+            {
+              return; // no errors
+            }
+          }
+        }
+      }
+    }
+
+    m_hFileDesc = -1; // some error occurred, bail
+#endif
+
+#ifdef _WIN32
+    if (!m_hFileMap)
+#else
+    if (m_hFileDesc == -1)
+#endif
+    {
+      extern void quit(); extern int g_display_errors;
+      if (g_display_errors)
+      {
+        PrintColorFmtMsg_ERR(_T("\nInternal compiler error #12345: error creating mmap the size of %d.\n"), m_iSize);
+      }
+      quit();
+    }
+  }
+}
+
+size_t MMapFile::getsize() const
+{
+  return m_iSize;
+}
+
+void *MMapFile::get(size_t offset, size_t size) const
+{
+  return get(offset, &size);
+}
+
+void *MMapFile::get(size_t offset, size_t *sizep) const
+{
+  if (!sizep)
+    return NULL;
+
+  assert(!m_pView);
+
+  size_t size = *sizep;
+
+  if (!m_iSize || offset + size > m_iSize)
+  {
+    extern void quit(); extern int g_display_errors;
+    if (g_display_errors) 
+    {
+      PrintColorFmtMsg_ERR(_T("\nInternal compiler error #12345: error mmapping file (%d, %d) is out of range.\n"), offset, size);
+    }
+    quit();
+  }
+
+  // fix offset
+  size_t alignedoffset = offset - (offset % m_iAllocationGranularity);
+  size += offset - alignedoffset;
+
+#ifdef _WIN32
+  m_pView = MapViewOfFile(m_hFileMap, m_bReadOnly ? FILE_MAP_READ : FILE_MAP_WRITE, (DWORD)(alignedoffset>>32), (DWORD)alignedoffset, size);
+#else
+  m_pView = mmap(0, size, m_bReadOnly ? PROT_READ : PROT_READ | PROT_WRITE, MAP_SHARED, m_hFileDesc, alignedoffset);
+  m_iMappedSize = *sizep = size;
+#endif
+
+#ifdef _WIN32
+  if (!m_pView)
+#else
+  if (m_pView == MAP_FAILED)
+#endif
+  {
+    extern void quit(); extern int g_display_errors;
+    if (g_display_errors) 
+    {
+      PrintColorFmtMsg_ERR(_T("\nInternal compiler error #12345: error mmapping datablock to %d.\n"), size);
+    }
+    quit();
+  }
+
+  return (void *)((char *)m_pView + offset - alignedoffset);
+}
+
+void *MMapFile::getmore(size_t offset, size_t size) const
+{
+  void *pView;
+  void *pViewBackup = m_pView;
+#ifndef _WIN32
+  size_t iMappedSizeBackup = m_iMappedSize;
+#endif
+  m_pView = 0;
+  pView = get(offset, size);
+  m_pView = pViewBackup;
+#ifndef _WIN32
+  m_iMappedSize = iMappedSizeBackup;
+#endif
+  return pView;
+}
+
+void MMapFile::release()
+{
+  if (!m_pView)
+    return;
+
+#ifdef _WIN32
+  UnmapViewOfFile(m_pView);
+#else
+  munmap((char *)m_pView, m_iMappedSize);
+#endif
+  m_pView = NULL;
+}
+
+void MMapFile::release(void *pView, size_t size)
+{
+  if (!pView)
+    return;
+
+  unsigned int alignment = ((ULONG_PTR)pView) % m_iAllocationGranularity;
+  pView = (char *)pView - alignment;
+  size += alignment;
+#ifdef _WIN32
+  UnmapViewOfFile(pView);
+#else
+  munmap((char *)pView, size);
+#endif
+}
+
+void MMapFile::flush(size_t num)
+{
+  if (m_pView)
+#ifdef _WIN32
+  {} // improving performance by commenting: FlushViewOfFile(m_pView, num);
+#else
+    msync((char *)m_pView, num, MS_SYNC);
+#endif
+}
+
+// ========
+// MMapFake
+// ========
+
+MMapFake::MMapFake()
+{
+  m_pMem = NULL;
+  m_iSize = 0;
+}
+
+void MMapFake::set(const char *pMem, size_t iSize)
+{
+  m_pMem = pMem;
+  m_iSize = iSize;
+}
+
+size_t MMapFake::getsize() const
+{
+  return m_iSize;
+}
+
+void *MMapFake::get(size_t offset, size_t size) const
+{
+  return get(offset, &size);
+}
+
+void *MMapFake::get(size_t offset, size_t *size) const
+{
+  if (!size || (offset + *size > m_iSize))
+    return NULL;
+  return (void *)(m_pMem + offset);
+}
+
+void *MMapFake::getmore(size_t offset, size_t size) const
+{
+  return get(offset, size);
+}
+
+void MMapFake::resize(size_t n) {}
+void MMapFake::release() {}
+void MMapFake::release(void *p, size_t size) {}
+void MMapFake::clear() {}
+void MMapFake::setro(BOOL b) {}
+void MMapFake::flush(size_t b) {}
+
+// =======
+// MMapBuf
+// =======
+
+MMapBuf::MMapBuf() 
+{ 
+  m_gb_u=0;
+  m_alloc=m_used=0;
+}
+
+MMapBuf::~MMapBuf() 
+{ 
+  m_fm.release();
+}
+
+size_t MMapBuf::add(const void *data, size_t len) 
+{ 
+  if (len <= 0) return 0;
+  if (getlen() > INT_MAX) return 0;
+  resize(getlen() + len);
+  memcpy((char*)get(getlen() - len, len), data, len);
+  release();
+  return getlen() - len;
+}
+
+void MMapBuf::setro(BOOL bRO)
+{
+  m_fm.setro(bRO);
+}
+
+void MMapBuf::resize(size_t newlen)
+{
+  if (!m_gb_u && newlen < (16 << 20)) // still in db mode
+  {
+    m_gb.resize((int)newlen);
+    return;
+  }
+
+  // not in db mode
+  m_gb_u = 1;
+  m_used = newlen;
+
+  if (newlen > m_alloc)
+  {
+    m_alloc = newlen + (16 << 20); // add 16mb to top of mapping
+    if (m_alloc > (sizeof(size_t) > 4 ? 0x7fffffffffffffff : 0x7fffffff)) // we've hit a signed integer overflow
+        m_alloc = (sizeof(size_t) > 4 ? 0x7fffffffffffffff : 0x7fffffff);
+
+    m_fm.resize(m_alloc);
+
+    if (m_gb.getlen())
+    {
+      memcpy(m_fm.get(0, m_gb.getlen()), m_gb.get(), m_gb.getlen());
+      m_fm.flush(m_gb.getlen());
+      m_fm.release();
+      m_gb.resize(0);
+    }
+  }
+}
+
+size_t MMapBuf::getsize() const
+{
+  if (m_gb_u)
+    return m_fm.getsize();
+  return m_gb.getlen();
+}
+
+size_t MMapBuf::getlen() const
+{
+  if (m_gb_u)
+    return m_used;
+  return m_gb.getlen();
+}
+
+void *MMapBuf::get() const
+{
+  return get(0, m_alloc);
+}
+
+void *MMapBuf::get(size_t offset, size_t *sizep) const
+{
+  if (!sizep)
+    return NULL;
+  size_t size = *sizep;
+  return get(offset, size);
+}
+
+void *MMapBuf::get(size_t offset, size_t size) const
+{
+  if (m_gb_u)
+    return m_fm.get(offset, size);
+  return (void *) ((char *) m_gb.get() + offset);
+}
+
+void *MMapBuf::getmore(size_t offset, size_t size) const
+{
+  if (m_gb_u)
+    return m_fm.getmore(offset, size);
+  return (void *) ((char *) m_gb.get() + offset);
+}
+
+void MMapBuf::release()
+{
+  if (m_gb_u)
+    m_fm.release();
+}
+
+void MMapBuf::release(void *pView, size_t size)
+{
+  if (m_gb_u)
+    m_fm.release(pView, size);
+}
+
+void MMapBuf::clear()
+{
+  if (m_gb_u)
+    m_fm.clear();
+}
+
+void MMapBuf::flush(size_t num)
+{
+  if (m_gb_u)
+    m_fm.flush(num);
+}
