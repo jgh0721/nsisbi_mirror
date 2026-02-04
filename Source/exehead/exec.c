@@ -1674,9 +1674,13 @@ static int NSISCALL ExecuteEntry(entry *entry_)
           LARGE_INTEGER ret_value;
           ret_value.QuadPart = ret;
           if (ret_value.QuadPart < 0)
+          {
             log_printf3(_T("created uninstaller: %d, \"%s\""),ret_value.LowPart,buf1);
+          }
           else
+          {
             log_printf3(_T("created uninstaller: %u, \"%s\""),ret_value.LowPart,buf1);
+          }
         }
         {
           int str = LANG_CREATEDUNINST;

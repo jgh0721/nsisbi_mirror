@@ -325,7 +325,7 @@ const TCHAR * NSISCALL loadHeaders(int cl_flags)
 
   if (g_has_external_file && !g_is_uninstaller)
   {
-    TCHAR path_ext[NSIS_MAX_STRLEN];
+    TCHAR path_ext[MAX_PATH];
 
     mystrcpy(path_ext, state_exe_path);
     mystrcpy(path_ext, trimextension(path_ext));
